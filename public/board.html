@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monopoli Bengkod — Board</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,700;1,500;1,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/board.css" />
+</head>
+<body>
+  <!-- FLOATING NOTIFICATION PILL (inspired by itaylayzer/Monopoly) -->
+  <div id="notify-stack" class="notify-stack"></div>
+
+  <!-- ==================== LOBBY SCREEN (MATTE STUDIO DARK) ==================== -->
+  <div id="lobby-screen" class="screen active">
+    <div class="lobby-shell">
+      <header class="lobby-topbar">
+        <div class="brand-mark">
+          <span class="brand-banner">MONOPOLI BENGKOD</span>
+          <span class="brand-meta">IT Edition · Token Economy · LAN Party</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-open-saves" class="studio-btn secondary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>Muat Save <span id="lobby-save-count" class="save-count-pill">0</span></span>
+          </button>
+          <a href="/play" target="_blank" class="studio-btn ghost">Buka Controller HP</a>
+          <button id="btn-sound-lobby" class="studio-btn ghost">Sound: ON</button>
+        </div>
+      </header>
+
+      <div class="lobby-body">
+        <!-- Kolom Kiri: QR Code & Info LAN / Online Tunnel -->
+        <section class="lobby-col qr-col" id="lobby-qr-col">
+          <div class="qr-col-head">
+            <div class="col-label" id="qr-mode-label">JOIN VIA LOCAL NETWORK</div>
+            <div class="net-mode-switch" role="tablist" aria-label="Mode Jaringan">
+              <button type="button" class="net-mode-btn active" data-net-mode="lan">LAN Wi-Fi</button>
+              <button type="button" class="net-mode-btn" data-net-mode="online">Online Tunnel</button>
+            </div>
+          </div>
+
+          <div class="qr-paper" id="lobby-qr-paper">
+            <img id="lobby-qr-img" src="" alt="QR Code Join" />
+            <div id="lobby-qr-placeholder" class="qr-pending-overlay hidden">
+              <span>Tempel link tunnel di bawah lalu klik <b>Pakai</b></span>
+            </div>
+          </div>
+
+          <!-- Input Link Tunnel Online (Cloudflare / ngrok) -->
+          <div id="tunnel-input-box" class="tunnel-input-box hidden">
+            <div class="tunnel-input-head">
+              <label for="tunnel-url-input" class="field-caption">Link Cloudflare / ngrok (otomatis + <code>/play</code>)</label>
+              <button type="button" id="btn-clear-tunnel" class="tunnel-reset-link hidden">Reset</button>
+            </div>
+            <div class="tunnel-input-row">
+              <input
+                type="url"
+                id="tunnel-url-input"
+                class="dub-text-input tunnel-input"
+                placeholder="https://nama-acak.trycloudflare.com"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" id="btn-apply-tunnel" class="studio-btn primary tunnel-apply-btn">Pakai</button>
+            </div>
+            <div class="tunnel-cmd-hint">
+              <span class="tunnel-cmd-label">Terminal ke-2:</span>
+              <code id="tunnel-cmd-text">npm run tunnel</code>
+              <button type="button" id="btn-copy-tunnel-cmd" class="mini-copy-btn" title="Salin perintah tunnel">Salin</button>
+            </div>
+          </div>
+
+          <div class="lan-address-block">
+            <div class="address-top-row">
+              <span class="field-caption" id="lobby-url-caption">Alamat Browser HP (1 Wi-Fi / Hotspot)</span>
+              <span id="lobby-net-pill" class="net-status-pill lan">LOKAL</span>
+            </div>
+            <div class="address-copy-row">
+              <code id="lobby-join-url">Memuat alamat LAN...</code>
+              <button type="button" id="btn-copy-lobby-url" class="copy-url-btn" title="Salin link untuk WA / Discord">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span>Salin</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="adapter-row" id="adapter-row" style="display:none;">
+            <label for="adapter-select">Adapter:</label>
+            <select id="adapter-select"></select>
+          </div>
+
+          <ol class="join-steps" id="join-steps-list">
+            <li>Hubungkan HP &amp; Laptop ke Wi-Fi atau Hotspot yang sama.</li>
+            <li>Scan QR di atas — HP otomatis jadi <b>Controller &amp; Token Bank</b>.</li>
+            <li>Layar Laptop / TV menampilkan <b>Papan Utama</b> &amp; animasi.</li>
+          </ol>
+        </section>
+
+        <!-- Kolom Kanan: Daftar Pemain & Pengaturan -->
+        <section class="lobby-col room-col">
+          <div class="room-head">
+            <div>
+              <div class="col-label">PEMAIN DI LOBBY</div>
+              <h2 class="room-title">Ruang Bermain <span id="lobby-player-count" class="count-tag">0 / 6</span></h2>
+            </div>
+            <div class="room-head-actions">
+              <!-- TOMBOL DROPDOWN PILIHAN MAP -->
+              <div class="map-dropdown" id="map-dropdown">
+                <button type="button" id="btn-map-trigger" class="studio-btn secondary map-trigger" aria-expanded="false">
+                  <svg class="map-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                  <span>Map: <b id="selected-map-label">Bengkod IT (2-6)</b></span>
+                  <svg class="map-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+
+                <div id="map-dropdown-panel" class="map-dropdown-panel hidden">
+                  <div class="map-dropdown-head">
+                    <span class="col-label" style="margin:0">PILIHAN MAP BERMAIN</span>
+                    <span class="map-dropdown-sub">1 Tersedia · 2 Segera Hadir</span>
+                  </div>
+                  <div class="map-cards-grid">
+                    <!-- Map 1: Aktif (2 - 6 Pemain) -->
+                    <button type="button" class="map-card active" data-map="classic">
+                      <div class="map-card-top">
+                        <span class="map-status-pill active">TERPILIH</span>
+                        <span class="map-cap-pill">2 - 6 Pemain</span>
+                      </div>
+                      <div class="map-preview classic-preview" aria-hidden="true">
+                        <svg viewBox="0 0 64 42" fill="none">
+                          <rect x="11" y="2" width="42" height="38" rx="4" fill="#FFFFFF" stroke="#171717" stroke-width="1.6"/>
+                          <rect x="19" y="10" width="26" height="22" rx="2" fill="#FAFAFA" stroke="#D4D4D4" stroke-width="1"/>
+                          <rect x="20" y="3" width="6" height="4" fill="#ED1B24"/>
+                          <rect x="29" y="3" width="6" height="4" fill="#FEF200"/>
+                          <rect x="38" y="3" width="6" height="4" fill="#1FB25A"/>
+                          <rect x="20" y="35" width="6" height="4" fill="#955436"/>
+                          <rect x="29" y="35" width="6" height="4" fill="#AAE0FA"/>
+                          <rect x="38" y="35" width="6" height="4" fill="#D93A96"/>
+                          <rect x="12" y="12" width="4" height="7" fill="#F7941D"/>
+                          <rect x="48" y="22" width="4" height="7" fill="#0072BB"/>
+                          <rect x="24" y="18" width="16" height="6" rx="1.5" fill="#171717"/>
+                        </svg>
+                      </div>
+                      <div class="map-card-foot">
+                        <strong>Bengkod IT Classic</strong>
+                        <span>40 Petak · Tech Stack</span>
+                      </div>
+                    </button>
+
+                    <!-- Map 2: Terkunci (2 - 10 Pemain · Belum Rilis) -->
+                    <button type="button" class="map-card locked" data-map="mega-10">
+                      <div class="map-card-top">
+                        <span class="map-status-pill locked">TERKUNCI</span>
+                        <span class="map-cap-pill">2 - 10 Pemain</span>
+                      </div>
+                      <div class="map-center-overlay">
+                        <div class="map-lock-icon">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="5" y="11" width="14" height="10" rx="2"/>
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+                          </svg>
+                        </div>
+                        <span class="map-overlay-label">Belum Rilis</span>
+                      </div>
+                      <div class="map-card-foot">
+                        <strong>Mega Server Map</strong>
+                        <span>2 - 10 Pemain · Ekspansi</span>
+                      </div>
+                    </button>
+
+                    <!-- Map 3: Misteri (? · On Going) -->
+                    <button type="button" class="map-card ongoing" data-map="mystery">
+                      <div class="map-card-top">
+                        <span class="map-status-pill ongoing">DEV</span>
+                        <span class="map-cap-pill">Segera Hadir</span>
+                      </div>
+                      <div class="map-center-overlay">
+                        <div class="map-qmark-icon">?</div>
+                        <span class="map-overlay-label">On Going</span>
+                      </div>
+                      <div class="map-card-foot">
+                        <strong>Map Baru</strong>
+                        <span>Sedang dalam pengerjaan</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <button id="btn-add-bot" class="studio-btn secondary">+ Tambah Bot AI</button>
+            </div>
+          </div>
+
+          <div id="lobby-players-list" class="lobby-players-list"></div>
+
+          <div class="lobby-settings">
+            <div class="col-label">PENGATURAN MEJA</div>
+            <div class="settings-row">
+              <div class="setting-ctrl">
+                <label for="set-starting-tokens">Modal Awal (Maks 5.000)</label>
+                <div class="custom-token-input">
+                  <input type="number" id="set-starting-tokens" min="100" max="5000" step="50" value="1500" placeholder="1500" />
+                  <span class="input-unit">TKN</span>
+                </div>
+                <div class="token-presets">
+                  <button type="button" class="preset-chip" data-token-preset="1000">1K</button>
+                  <button type="button" class="preset-chip" data-token-preset="1500">1.5K</button>
+                  <button type="button" class="preset-chip" data-token-preset="2000">2K</button>
+                  <button type="button" class="preset-chip" data-token-preset="5000">5K</button>
+                </div>
+              </div>
+              <label class="setting-toggle">
+                <span>Coffee Break Pot</span>
+                <input type="checkbox" id="set-coffee-pot" checked />
+              </label>
+              <label class="setting-toggle">
+                <span>Debug Quiz (Keluar Penjara)</span>
+                <input type="checkbox" id="set-enable-quiz" checked />
+              </label>
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <p id="lobby-hint" class="lobby-hint">Minimal 2 pemain (atau tambah Bot AI) untuk mulai.</p>
+            <button id="btn-start-game" class="studio-btn primary large" disabled>Mulai Permainan</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ACTIVE GAME SCREEN (CLASSIC MONOPOLY TABLETOP) ==================== -->
+  <div id="game-screen" class="screen">
+    <main class="game-shell">
+      <!-- SIDEBAR KIRI (Gaya itaylayzer/Monopoly: Icon Rail + Content Panel) -->
+      <nav class="side-nav">
+        <aside class="icon-rail">
+          <div class="rail-upper">
+            <button class="rail-btn" data-tab="0" data-selected="true" title="Pemain & Giliran">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </button>
+            <button class="rail-btn" data-tab="1" data-selected="false" title="Daftar Properti">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01M9 13h.01M9 17h.01"/></svg>
+            </button>
+            <button class="rail-btn" data-tab="2" data-selected="false" title="Riwayat & Log">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            </button>
+            <button class="rail-btn" data-tab="3" data-selected="false" title="QR Join & Pengaturan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 20h3"/></svg>
+            </button>
+          </div>
+          <div class="rail-lower">
+            <button id="btn-pause-rail" class="rail-btn" data-selected="false" title="Pause & Simpan Game">
+              <svg id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              <svg id="icon-play" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </button>
+            <button id="btn-sound-game" class="rail-btn" data-selected="true" title="Toggle Suara">
+              <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg id="icon-sound-off" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+          </div>
+        </aside>
+
+        <section class="side-content">
+          <!-- TAB 0: PEMAIN & GILIRAN -->
+          <div class="side-panel active" data-panel="0">
+            <div class="panel-header">
+              <h2>Pemain</h2>
+              <span class="panel-sub" id="turn-counter">TURN #1</span>
+            </div>
+
+            <!-- Kartu Giliran Aktif -->
+            <div class="turn-card" id="active-turn-banner">
+              <div class="turn-swatch" id="turn-avatar"></div>
+              <div class="turn-copy">
+                <span class="turn-kicker">GILIRAN AKTIF</span>
+                <strong id="turn-player-name">-</strong>
+                <span class="turn-phase" id="turn-phase-pill">Menunggu Roll Dadu</span>
+              </div>
+            </div>
+
+            <!-- Daftar Pemain -->
+            <div id="hud-players" class="players-list"></div>
+
+            <!-- Log Mini (5 aktivitas terbaru agar selalu terlihat di TV) -->
+            <div class="mini-log-box">
+              <div class="mini-log-title">AKTIVITAS TERBARU</div>
+              <div id="hud-mini-logs" class="mini-logs"></div>
+            </div>
+
+            <!-- Coffee Break Pot (Kotak Hijau gaya container-bottom itaylayzer) -->
+            <div class="pot-footer" id="coffee-pot-box">
+              <span class="pot-kicker">COFFEE BREAK POT</span>
+              <span class="pot-amount" id="coffee-pot-value">100 TKN</span>
+            </div>
+          </div>
+
+          <!-- TAB 1: DAFTAR PROPERTI (Klik untuk buka Title Deed) -->
+          <div class="side-panel" data-panel="1">
+            <div class="panel-header">
+              <h2>Properti</h2>
+              <span class="panel-sub">Klik untuk lihat Sertifikat</span>
+            </div>
+            <div id="hud-properties-list" class="properties-nav-list"></div>
+          </div>
+
+          <!-- TAB 2: TERMINAL / RIWAYAT LENGKAP -->
+          <div class="side-panel" data-panel="2">
+            <div class="panel-header">
+              <h2>Riwayat</h2>
+              <span class="panel-sub">bengkod@lan</span>
+            </div>
+            <div id="hud-logs" class="history-list"></div>
+          </div>
+
+          <!-- TAB 3: QR JOIN & KONTROL HOST -->
+          <div class="side-panel" data-panel="3">
+            <div class="panel-header">
+              <h2>Meja &amp; QR</h2>
+              <span class="panel-sub">Host Controls</span>
+            </div>
+            <div class="side-qr-box">
+              <div class="side-qr-status-row">
+                <span id="modal-net-pill" class="net-status-pill lan">LOKAL</span>
+                <button type="button" id="btn-copy-modal-url" class="copy-url-btn compact" title="Salin link join">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>Salin Link</span>
+                </button>
+              </div>
+              <div class="qr-paper compact">
+                <img id="modal-qr-img" src="" alt="QR Join" />
+              </div>
+              <code id="modal-join-url" class="side-qr-url"></code>
+              <p class="side-qr-note">Scan ulang atau kirim link ke WA/Discord jika HP terputus — otomatis kembali ke akun pemain yang sama.</p>
+            </div>
+            <div class="host-controls-stack">
+              <button id="btn-pause-sidebar" class="studio-btn primary">Pause &amp; Simpan Game</button>
+              <button id="btn-end-game" class="studio-btn warn">Akhiri Game &amp; Hitung Ranking</button>
+              <button id="btn-reset-game" class="studio-btn danger">Reset ke Lobby</button>
+            </div>
+          </div>
+        </section>
+      </nav>
+
+      <!-- AREA MEJA PAPAN MONOPOLI (#CDE6D0) -->
+      <section class="tabletop-stage">
+        <div id="monopoly-board" class="monopoly-board">
+          <!-- 40 Petak dirender via JS -->
+
+          <!-- TENGAH PAPAN KLASIK -->
+          <div class="board-center">
+            <svg class="cdeco sp s-navy" style="left:8%;top:12%;width:6%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:86%;top:82%;width:6%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:2.5%;top:7%;width:3.2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:94.3%;top:89.8%;width:3.2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:12%;top:4%;width:3%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:85%;top:93%;width:3%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:4%;top:21%;width:2.6%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:93.4%;top:76.4%;width:2.6%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:7.5%;top:28%;width:2.2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:90.3%;top:69.8%;width:2.2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:17%;top:2%;width:2.2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:80.8%;top:95.8%;width:2.2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:1%;top:15%;width:2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:97%;top:83%;width:2%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:13%;top:10%;width:1.8%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco sp s-navy" style="left:85.2%;top:88.2%;width:1.8%" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco burst b-blue" viewBox="0 0 100 100" aria-hidden="true"><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(0 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(30 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(60 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(90 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(120 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(150 50 50)"/></svg>
+            <svg class="cdeco burst b-orange" viewBox="0 0 100 100" aria-hidden="true"><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(0 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(30 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(60 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(90 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(120 50 50)"/><rect x="44" y="0" width="12" height="100" rx="4" transform="rotate(150 50 50)"/></svg>
+            <svg class="cdeco big d3 s-orange" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <svg class="cdeco big d4 s-blue" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 0 C54 30 70 46 100 50 C70 54 54 70 50 100 C46 70 30 54 0 50 C30 46 46 30 50 0Z"/></svg>
+            <!-- Dek Kartu Dana Umum (Kiri Atas, Miring Klasik) -->
+            <div class="board-deck deck-community" title="Kartu Dana Umum — Bengkod Event">
+              <div class="deck-card-stack">
+                <span class="deck-emblem">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                </span>
+                <span class="deck-name">Bengkod Event</span>
+                <span class="deck-sub">DANA UMUM</span>
+              </div>
+            </div>
+
+            <!-- Logo Tengah Klasik Monopoli Bengkod -->
+            <div class="center-emblem">
+              <img class="center-logo" src="/img/bengkod-logo.svg" alt="" draggable="false" />
+              <div class="classic-ribbon">Monopoly Bengkod</div>
+              <div class="classic-tagline">IT TOKEN EDITION</div>
+
+              <!-- Panel Dadu Fisik -->
+              <div class="dice-stage" id="dice-stage">
+                <div class="die" id="die-1"></div>
+                <div class="die" id="die-2"></div>
+              </div>
+              <div class="dice-caption" id="dice-total">SIAP LEMPAR DADU</div>
+              <div class="dice-subcaption" id="dice-sub">Gunakan HP pemain aktif untuk roll</div>
+              <div class="board-legend">
+                <span><i class="legend-cube"></i> C1–C4 Container</span>
+                <span><i class="legend-dc">DC</i> Data Center</span>
+                <span><i class="legend-owner"></i> Garis Pemilik</span>
+              </div>
+            </div>
+
+            <!-- Dek Kartu Kesempatan (Kanan Bawah, Miring Klasik) -->
+            <div class="board-deck deck-chance" title="Kartu Kesempatan — Runtime Event">
+              <div class="deck-card-stack">
+                <span class="deck-question">?</span>
+                <span class="deck-name">Runtime Event</span>
+                <span class="deck-sub">KESEMPATAN</span>
+              </div>
+            </div>
+
+            <!-- Event Strip Ringkas di bawah tengah -->
+            <div class="center-status-strip" id="spotlight-card">
+              <strong id="spotlight-title">MONOPOLI BENGKOD</strong>
+              <span id="spotlight-detail">Klik petak properti mana saja di papan untuk melihat Kartu Sertifikat.</span>
+            </div>
+          </div>
+
+          <!-- LAYER BIDAK 3D -->
+          <div id="pawn-layer" class="pawn-layer"></div>
+        </div>
+
+        <!-- INSPECTOR KARTU SERTIFIKAT (TITLE DEED - Muncul saat klik petak di papan) -->
+        <div id="deed-backdrop" class="deed-backdrop hidden">
+          <div class="deed-modal-wrap">
+            <div id="deed-card-slot"></div>
+            <button id="btn-close-deed" class="studio-btn dark deed-close">Tutup Kartu</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- OVERLAY KARTU 3D TERBUKA (DANA UMUM & KESEMPATAN - LANDSCAPE CETAK KLASIK) -->
+  <div id="card-reveal-overlay" class="card-reveal-overlay hidden">
+    <div class="card-reveal-backdrop"></div>
+    <div class="card-3d-wrapper">
+      <div class="card-reveal-player-bar" id="card-reveal-player-bar">
+        <span class="cr-swatch" id="cr-player-avatar"></span>
+        <span id="cr-player-text">Pemain menarik kartu...</span>
+      </div>
+
+      <div class="card-3d-stage">
+        <div class="card-3d-inner" id="card-3d-inner">
+          <!-- BELAKANG KARTU -->
+          <div class="card-face card-face-back">
+            <div class="printed-border">
+              <div class="back-mark" id="cr-back-icon">?</div>
+              <div class="back-title" id="cr-back-title">RUNTIME EVENT</div>
+              <div class="back-sub" id="cr-back-sub">KARTU KESEMPATAN</div>
+            </div>
+          </div>
+
+          <!-- DEPAN KARTU (TERBUKA & BESAR UNTUK TV) -->
+          <div class="card-face card-face-front">
+            <div class="card-shimmer"></div>
+            <div class="printed-front-frame">
+              <div class="cr-front-top">
+                <span class="cr-deck-tag" id="cr-front-deck">RUNTIME EVENT</span>
+                <span class="cr-deck-kind" id="cr-front-sub">KESEMPATAN</span>
+              </div>
+              <div class="cr-front-body">
+                <h2 class="cr-title" id="cr-front-title">Zero Bug Deploy!</h2>
+                <p class="cr-desc" id="cr-front-desc">Deskripsi kartu muncul besar agar mudah dibaca dari layar TV.</p>
+              </div>
+              <div class="cr-front-bottom">
+                <div class="cr-effect-stamp" id="cr-front-effect">+150 TOKEN</div>
+                <div class="cr-progress-track">
+                  <div class="cr-progress-fill" id="cr-progress-fill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-close-card" class="studio-btn secondary">Tutup Kartu <kbd>Space</kbd></button>
+    </div>
+  </div>
+
+  <!-- OVERLAY UNDIAN KARTU ACAK (MENENTUKAN SIAPA MAIN DULUAN) -->
+  <div id="order-reveal-overlay" class="order-reveal-overlay hidden">
+    <div class="card-reveal-backdrop"></div>
+    <div class="order-reveal-shell">
+      <div class="order-badge">UNDIAN URUTAN BERMAIN</div>
+      <h2 id="order-reveal-title" class="order-title">Mengocok Kartu Urutan Main...</h2>
+      <p id="order-reveal-sub" class="order-sub">Siapakah yang akan mendapat giliran #1?</p>
+      <div id="order-cards-grid" class="order-cards-grid"></div>
+      <button id="btn-close-order" class="studio-btn secondary">Mulai Sekarang <kbd>Space</kbd></button>
+    </div>
+  </div>
+
+  <!-- OVERLAY PAUSE & SIMPAN GAME (JSON MULTI-SAVE) -->
+  <div id="pause-overlay" class="modal hidden">
+    <div class="pause-modal-card">
+      <div class="pause-grid">
+        <!-- Kolom Kiri: Kontrol Pause & Form Save -->
+        <div class="pause-left">
+          <div class="pause-head">
+            <span class="pause-badge">PERMAINAN DI-PAUSE</span>
+            <span id="pause-turn-info" class="panel-sub">TURN #1</span>
+          </div>
+          <h2>Pause &amp; Simpan Progres</h2>
+          <p class="pause-sub" id="pause-active-save-note">Semua tombol pemain &amp; Bot AI sedang dibekukan. Simpan game ke file JSON lokal agar bisa dilanjutkan kapan saja.</p>
+
+          <div class="save-form-box">
+            <label for="input-save-name" class="col-label" style="margin-bottom:6px;display:block;">NAMA SIMPANAN GAME</label>
+            <input id="input-save-name" type="text" maxlength="40" placeholder="Contoh: Bengkod Kelas A" class="dub-text-input" />
+            <div class="save-btn-row">
+              <button id="btn-save-new" type="button" class="studio-btn primary">Simpan Baru</button>
+              <button id="btn-save-overwrite" type="button" class="studio-btn secondary hidden">Timpa Save Aktif</button>
+            </div>
+          </div>
+
+          <div class="pause-actions-bottom">
+            <button id="btn-resume-game" type="button" class="studio-btn primary large">Lanjutkan Permainan</button>
+            <button id="btn-pause-open-saves" type="button" class="studio-btn secondary">Daftar Save</button>
+            <button id="btn-pause-to-lobby" type="button" class="studio-btn ghost">Ke Lobby</button>
+          </div>
+        </div>
+
+        <!-- Kolom Kanan: QR Reconnect & Status HP Pemain -->
+        <div class="pause-right">
+          <div class="col-label">RECONNECT HP PEMAIN</div>
+          <div class="pause-qr-wrap">
+            <div class="qr-paper tiny">
+              <img id="pause-qr-img" src="" alt="QR Reconnect" />
+            </div>
+            <div class="pause-qr-url-row">
+              <code id="pause-join-url" class="pause-qr-url"></code>
+              <button type="button" id="btn-copy-pause-url" class="copy-url-btn compact" title="Salin link reconnect">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span>Salin</span>
+              </button>
+            </div>
+          </div>
+          <div class="col-label" style="margin-top:8px;">STATUS KONEKSI</div>
+          <div id="pause-players-status" class="pause-players-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DAFTAR GAME TERSIMPAN (MULTI-SAVE JSON) -->
+  <div id="saves-modal" class="modal hidden">
+    <div class="saves-modal-card">
+      <div class="saves-modal-head">
+        <div>
+          <div class="col-label" style="margin-bottom:2px;">LOCAL JSON STORAGE · saves/</div>
+          <h2>Game Tersimpan</h2>
+        </div>
+        <button id="btn-close-saves" type="button" class="studio-btn ghost">Tutup</button>
+      </div>
+      <div id="saves-list-container" class="saves-list-container"></div>
+    </div>
+  </div>
+
+  <!-- MODAL VICTORY / RANKING AKHIR -->
+  <div id="victory-modal" class="modal hidden">
+    <div class="victory-paper">
+      <div class="victory-ribbon">PERMAINAN SELESAI</div>
+      <h2 id="victory-winner-text">Pemenang Monopoli Bengkod</h2>
+      <div id="victory-rankings" class="victory-rankings"></div>
+      <button id="btn-victory-reset" class="studio-btn primary large">Main Ronde Baru (Lobby)</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/board.js"></script>
+</body>
+</html>

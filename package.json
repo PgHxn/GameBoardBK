@@ -1,0 +1,15 @@
+{
+  "name": "monopoli-bengkod",
+  "version": "1.0.0",
+  "description": "Monopoli Bengkod - Game Monopoli bertema IT & Token untuk multiplayer LAN (Layar TV + Controller HP)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "tunnel": "cloudflared tunnel --url http://localhost:3000"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  }
+}

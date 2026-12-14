@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monopoli Bengkod — Controller & Bank</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/controller.css" />
+</head>
+<body>
+  <!-- FLOATING NOTIFICATION PILL -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- JOIN SCREEN -->
+  <div id="join-screen" class="screen active">
+    <div class="join-container">
+      <div class="join-brand">
+        <div class="classic-banner">MONOPOLI BENGKOD</div>
+        <p>Controller &amp; Digital Token Bank</p>
+      </div>
+
+      <div id="reclaim-card" class="studio-card hidden">
+        <h3>Lanjutkan Game Tersimpan</h3>
+        <p class="reclaim-desc">Game sedang berjalan / baru dimuat dari save. Pilih karakter kamu untuk masuk kembali:</p>
+        <div id="reclaim-list" class="reclaim-list"></div>
+      </div>
+
+      <form id="join-form" class="studio-card">
+        <div class="field">
+          <label for="input-name">Nama Pemain</label>
+          <input id="input-name" type="text" maxlength="16" placeholder="Ketik nama kamu..." required autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label>Ikon Bidak</label>
+          <div id="avatar-picker" class="avatar-grid"></div>
+        </div>
+
+        <div class="field">
+          <label>Warna Bidak</label>
+          <div id="color-picker" class="color-grid"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg">Masuk ke Meja</button>
+        <p id="join-error" class="error-text"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- WAITING LOBBY SCREEN -->
+  <div id="wait-screen" class="screen">
+    <div class="wait-container">
+      <div class="wait-swatch" id="wait-avatar"></div>
+      <h2 id="wait-name">Pemain</h2>
+      <div class="status-pill">Terhubung ke Papan Utama</div>
+      <p class="wait-desc">Perhatikan layar Laptop / TV. Permainan akan segera dimulai oleh Host.</p>
+      <div class="wait-box">
+        <div class="box-title">Pemain di Lobby (<span id="wait-count">0</span>/6)</div>
+        <div id="wait-players-list" class="wait-list"></div>
+      </div>
+      <button id="btn-leave-lobby" class="btn btn-ghost btn-sm" style="margin-top:16px;">Ganti Nama / Keluar</button>
+    </div>
+  </div>
+
+  <!-- MAIN CONTROLLER & BANK SCREEN -->
+  <div id="play-screen" class="screen">
+    <!-- WALLET HEADER -->
+    <header class="wallet-header">
+      <div class="wallet-card" id="wallet-card">
+        <div class="wallet-top">
+          <div class="wallet-id">
+            <span class="w-avatar" id="me-avatar"></span>
+            <div>
+              <div class="w-name" id="me-name">-</div>
+              <div class="w-pos" id="me-pos">DEPLOY / START</div>
+            </div>
+          </div>
+          <div class="turn-chip" id="me-turn-chip">Menunggu</div>
+        </div>
+        <div class="wallet-balance-row">
+          <div class="token-ledger-box" id="me-tokens-box">
+            <span class="balance-label">SALDO TOKEN</span>
+            <span class="balance-value" id="me-tokens">1.500 TKN</span>
+          </div>
+          <div class="wallet-extras" id="me-extras"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENT AREA -->
+    <main class="tab-content">
+      <!-- TAB 1: KONTROL -->
+      <section id="tab-play" class="tab-pane active">
+        <div class="now-playing-bar">
+          <span>Giliran aktif</span>
+          <strong id="current-turn-label">-</strong>
+        </div>
+
+        <div id="action-zone" class="action-zone"></div>
+        <div id="current-tile-card" class="tile-preview-slot"></div>
+        <div id="last-event-mini" class="mini-event-card"></div>
+        <div id="surrender-zone" class="surrender-zone hidden">
+          <button type="button" id="btn-surrender" class="btn btn-surrender-outline btn-block">Menyerah dari Permainan</button>
+        </div>
+      </section>
+
+      <!-- TAB 2: BANK (KHUSUS MUTASI TOKEN) -->
+      <section id="tab-bank" class="tab-pane">
+        <div class="bank-summary-grid">
+          <div class="bank-stat-card income">
+            <span class="bank-stat-label">TOTAL MASUK</span>
+            <strong id="bank-total-in">+0 TKN</strong>
+          </div>
+          <div class="bank-stat-card expense">
+            <span class="bank-stat-label">TOTAL KELUAR</span>
+            <strong id="bank-total-out">-0 TKN</strong>
+          </div>
+        </div>
+
+        <div class="studio-card">
+          <div class="card-title-row">
+            <h3>Mutasi Token Pribadi</h3>
+            <span id="tx-count-badge" class="panel-mini-tag">0 Transaksi</span>
+          </div>
+          <div id="tx-list" class="tx-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ASET -->
+      <section id="tab-assets" class="tab-pane">
+        <div class="assets-summary" id="assets-summary"></div>
+        <div id="assets-list" class="assets-list"></div>
+      </section>
+    </main>
+
+    <!-- BOTTOM NAVIGATION (SVG ICONS) -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="tab-play">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/></svg>
+        <span>Kontrol</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-bank">
+        <span class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        </span>
+        <span>Mutasi</span>
+      </button>
+      <button class="nav-btn" data-tab="tab-assets">
+        <span class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+          <span id="nav-assets-count" class="nav-badge hidden">0</span>
+        </span>
+        <span>Aset</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL KONFIRMASI / PERMISSION (GADAI, TEBUS, JUAL, BANGKRUT) -->
+  <div id="confirm-modal" class="confirm-modal hidden">
+    <div class="confirm-card">
+      <div class="confirm-badge" id="confirm-badge">KONFIRMASI IZIN</div>
+      <h3 id="confirm-title">Konfirmasi Aksi</h3>
+      <p id="confirm-desc" class="confirm-desc"></p>
+      <div id="confirm-highlight" class="confirm-highlight hidden"></div>
+      <div class="confirm-actions">
+        <button id="btn-confirm-cancel" type="button" class="btn btn-secondary">Batal</button>
+        <button id="btn-confirm-ok" type="button" class="btn btn-primary">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/controller.js"></script>
+</body>
+</html>
