@@ -36,6 +36,23 @@
   const setStartingTokens = document.getElementById('set-starting-tokens');
   const setCoffeePot = document.getElementById('set-coffee-pot');
   const setEnableQuiz = document.getElementById('set-enable-quiz');
+  const setEnableFate = document.getElementById('set-enable-fate');
+  const setEnableCards = document.getElementById('set-enable-cards');
+  const setFateMode = document.getElementById('set-fate-mode');
+  const fateModeDesc = document.getElementById('fate-mode-desc');
+  const customRulesDialog = document.getElementById('custom-rules-dialog');
+  const FATES = window.FATE_EFFECTS || [];
+  FATES.forEach(f => setFateMode.add(new Option(f.name, f.id)));
+  document.getElementById('btn-custom-rules').addEventListener('click', () => customRulesDialog.showModal());
+  const DEPLOY = window.DEPLOY_CARDS || { defs: [], tiers: {}, maxHand: 3 };
+  const fateOverlay = document.getElementById('fate-overlay');
+  const fateWheel = document.getElementById('fate-wheel');
+  const fateTitle = document.getElementById('fate-title');
+  const fateDesc = document.getElementById('fate-desc');
+  const btnCloseFate = document.getElementById('btn-close-fate');
+  const fateBadge = document.getElementById('fate-badge');
+  const fateBadgeName = document.getElementById('fate-badge-name');
+  const fateBadgeDesc = document.getElementById('fate-badge-desc');
 
   const boardEl = document.getElementById('monopoly-board');
   const pawnLayerEl = document.getElementById('pawn-layer');
@@ -205,6 +222,40 @@
     }, 2400);
   }
 
+  const TIER_SHAPE = {
+    blue: '<circle cx="12" cy="12" r="8"/>',
+    purple: '<path d="M12 2l10 10-10 10L2 12z"/>',
+    gold: '<path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/>'
+  };
+  const tierSvg = tier => `<svg viewBox="0 0 24 24" aria-hidden="true">${TIER_SHAPE[tier] || ''}</svg>`;
+
+  // Kartu yang baru dipakai tampil di tengah-atas layar beberapa detik agar semua pemain tahu.
+  function showDeployReveal(ev) {
+    const def = DEPLOY.defs.find(d => d.id === ev.cardId);
+    const tier = DEPLOY.tiers[ev.tier] || {};
+    const host = document.querySelector('.board-center') || notifyStack;
+    host.querySelectorAll('.deploy-reveal').forEach(n => n.remove());
+    const el = document.createElement('div');
+    el.className = `deploy-reveal tier-${ev.tier || 'blue'}`;
+    el.innerHTML = `
+      <div class="deploy-reveal-top">${tierSvg(ev.tier)}<span>KARTU ${escapeHtml((tier.label || '').toUpperCase())}</span></div>
+      <div class="deploy-reveal-name">${escapeHtml(def ? def.name : ev.title)}</div>
+      <div class="deploy-reveal-who">${escapeHtml(ev.subtitle || '')}</div>
+      <div class="deploy-reveal-desc">${escapeHtml(ev.detail || '')}</div>
+    `;
+    host.appendChild(el);
+    setTimeout(() => {
+      el.classList.add('leaving');
+      setTimeout(() => el.remove(), 260);
+    }, 4200);
+  }
+
+  function cardPips(cards) {
+    if (!cards || !cards.length) return '';
+    const label = `${cards.length} kartu: ${cards.map(c => (DEPLOY.tiers[c.tier] || {}).label).join(', ')}`;
+    return `<span class="card-pips" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${cards.map(c => `<span class="card-pip tier-${c.tier}">${tierSvg(c.tier)}</span>`).join('')}</span>`;
+  }
+
   // ==================== WEB AUDIO SFX ====================
   function playTone(freq, duration = 0.12, type = 'sine', vol = 0.14, delay = 0) {
     if (!soundEnabled) return;
@@ -267,6 +318,22 @@
   }
   btnSoundLobby.addEventListener('click', () => { soundEnabled = !soundEnabled; updateSoundButtons(); });
   btnSoundGame.addEventListener('click', () => { soundEnabled = !soundEnabled; updateSoundButtons(); });
+
+  // Ukuran QR dibulatkan ke kelipatan jumlah kotak, supaya tiap kotak persis N piksel (tidak ada kotak lebar-sempit).
+  function fitQr(img) {
+    const n = Number(img.dataset.modules);
+    if (!n) return;
+    img.style.width = '';
+    img.style.height = '';
+    const target = img.getBoundingClientRect().width;
+    if (target < n * 2) return;
+    const px = n * Math.max(1, Math.round(target / n));
+    img.style.width = px + 'px';
+    img.style.height = px + 'px';
+  }
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('img[data-modules]').forEach(fitQr);
+  });
 
   // ==================== NETWORK / QR CODE & ONLINE TUNNEL ====================
   const LAN_STEPS_HTML = `
@@ -358,6 +425,8 @@
 
     if (item && item.qrDataUrl) {
       lobbyQrImg.src = item.qrDataUrl;
+      lobbyQrImg.dataset.modules = item.qrModules || '';
+      fitQr(lobbyQrImg);
     }
 
     if (isPendingOnline) {
@@ -380,13 +449,13 @@
     const activeTarget = activeTunnel || networkAddresses[selectedAdapterIndex] || networkAddresses[0] || null;
     const targetIsOnline = Boolean(activeTunnel && activeTarget === activeTunnel);
     if (activeTarget) {
-      if (modalQrImg) modalQrImg.src = activeTarget.qrDataUrl;
+      if (modalQrImg) { modalQrImg.src = activeTarget.qrDataUrl; modalQrImg.dataset.modules = activeTarget.qrModules || ''; fitQr(modalQrImg); }
       if (modalJoinUrl) modalJoinUrl.textContent = activeTarget.url;
       if (modalNetPill) {
         modalNetPill.textContent = targetIsOnline ? 'ONLINE TUNNEL' : 'LOKAL LAN';
         modalNetPill.className = `net-status-pill ${targetIsOnline ? 'online' : 'lan'}`;
       }
-      if (pauseQrImg) pauseQrImg.src = activeTarget.qrDataUrl;
+      if (pauseQrImg) { pauseQrImg.src = activeTarget.qrDataUrl; pauseQrImg.dataset.modules = activeTarget.qrModules || ''; fitQr(pauseQrImg); }
       if (pauseJoinUrl) pauseJoinUrl.textContent = activeTarget.url;
     }
   }
@@ -585,10 +654,10 @@
             <h3>${escapeHtml(tile.name)}</h3>
           </div>
           <ol class="street-card-list">
-            <li><span>1 Server Dimiliki</span><span>25 TKN</span></li>
-            <li><span>2 Server Dimiliki</span><span>50 TKN</span></li>
-            <li><span>3 Server Dimiliki</span><span>100 TKN</span></li>
-            <li><span>4 Server Dimiliki</span><span>200 TKN</span></li>
+            <li><span>1 Server Dimiliki</span><span>${tile.rent[0]} TKN</span></li>
+            <li><span>2 Server Dimiliki</span><span>${tile.rent[1]} TKN</span></li>
+            <li><span>3 Server Dimiliki</span><span>${tile.rent[2]} TKN</span></li>
+            <li><span>4 Server Dimiliki</span><span>${tile.rent[3]} TKN</span></li>
           </ol>
           <hr />
           <ol class="street-card-list">
@@ -898,6 +967,63 @@
     }
   });
 
+  // ==================== WHEEL OF FATE ====================
+  let closeFateResolver = null;
+
+  function closeFateWheel() {
+    fateOverlay.classList.add('hidden');
+    if (closeFateResolver) {
+      const resolve = closeFateResolver;
+      closeFateResolver = null;
+      resolve();
+    }
+  }
+  btnCloseFate.addEventListener('click', closeFateWheel);
+
+  // Selesai saat overlay ditutup, otomatis maupun manual
+  function showFateWheel(reveal) {
+    closeFateWheel();
+    const wheel = reveal?.wheel || [];
+    const fate = reveal?.fate;
+    if (!fate || wheel.length === 0) return Promise.resolve();
+
+    const slice = 360 / wheel.length;
+    const winner = Math.max(0, wheel.findIndex(f => f.id === fate.id));
+    fateWheel.style.background = `conic-gradient(${wheel
+      .map((f, i) => `${f.accent} ${i * slice}deg ${(i + 1) * slice}deg`)
+      .join(', ')})`;
+    fateWheel.innerHTML = wheel
+      .map((f, i) => `<span class="fate-label" style="transform:rotate(${(i + 0.5) * slice - 90}deg)">${escapeHtml(f.name)}</span>`)
+      .join('');
+    fateWheel.style.transition = 'none';
+    fateWheel.style.transform = 'rotate(0deg)';
+    fateTitle.textContent = 'Memutar roda...';
+    fateDesc.textContent = 'Efek ini berlaku untuk semua pemain.';
+    fateOverlay.style.removeProperty('--fate-accent');
+    fateOverlay.classList.remove('hidden');
+    void fateWheel.offsetWidth;
+
+    // 5 putaran penuh, lalu berhenti tepat di bawah penunjuk
+    fateWheel.style.transition = 'transform 4s cubic-bezier(0.15, 0.7, 0.1, 1)';
+    fateWheel.style.transform = `rotate(${360 * 5 - (winner + 0.5) * slice}deg)`;
+    playSfx('card_whoosh');
+
+    return new Promise(resolve => {
+      closeFateResolver = resolve;
+      const isStale = () => closeFateResolver !== resolve;
+      setTimeout(() => {
+        if (isStale()) return;
+        fateOverlay.style.setProperty('--fate-accent', fate.accent);
+        fateTitle.textContent = fate.name;
+        fateDesc.textContent = fate.desc;
+        playSfx('victory');
+        setTimeout(() => {
+          if (!isStale()) closeFateWheel();
+        }, 3000);
+      }, 4100);
+    });
+  }
+
   async function showTurnOrderReveal(orderReveal) {
     if (!orderReveal || !orderReveal.order || orderReveal.order.length === 0) return;
     closeOrderReveal();
@@ -969,7 +1095,10 @@
   }
 
   window.addEventListener('keydown', e => {
-    if (!orderOverlay.classList.contains('hidden') && (e.code === 'Space' || e.code === 'Escape')) {
+    if (!fateOverlay.classList.contains('hidden') && (e.code === 'Space' || e.code === 'Escape')) {
+      e.preventDefault();
+      closeFateWheel();
+    } else if (!orderOverlay.classList.contains('hidden') && (e.code === 'Space' || e.code === 'Escape')) {
       e.preventDefault();
       closeOrderReveal();
     } else if (!cardOverlay.classList.contains('hidden') && (e.code === 'Space' || e.code === 'Escape')) {
@@ -1080,8 +1209,8 @@
         row.innerHTML = `
           <div class="lobby-empty-num">${i + 1}</div>
           <div class="lobby-row-info">
-            <div style="font-weight:600;color:#a3a3a3;font-size:13.5px">Slot #${i + 1}</div>
-            <div style="font-size:11.5px;color:#b5b5b5">Menunggu pemain scan QR...</div>
+            <div style="font-weight:600;color:#5f5f5f;font-size:13.5px">Slot #${i + 1}</div>
+            <div style="font-size:12px;color:#6b6b6b">Menunggu pemain scan QR...</div>
           </div>
         `;
       }
@@ -1119,6 +1248,12 @@
     });
     setCoffeePot.checked = state.settings.freeParkingPot;
     setEnableQuiz.checked = state.settings.enableQuiz;
+    setEnableFate.checked = state.settings.enableFate;
+    setEnableCards.checked = state.settings.enableCards !== false;
+    setFateMode.value = state.settings.enableFate ? 'random' : (state.settings.fateChoice || '');
+    fateModeDesc.textContent = state.settings.enableFate
+      ? 'Efek diacak oleh Wheel of Fate.'
+      : (FATES.find(f => f.id === state.settings.fateChoice)?.desc || 'Kalau tidak dipilih, pakai aturan normal.');
 
     const canStart = state.players.length >= 2;
     btnStartGame.disabled = !canStart;
@@ -1145,6 +1280,13 @@
     coffeePotBox.style.display = state.settings.freeParkingPot ? 'flex' : 'none';
     coffeePotValue.textContent = `${state.coffeePot.toLocaleString('id-ID')} TKN`;
 
+    fateBadge.classList.toggle('hidden', !state.fate);
+    if (state.fate) {
+      fateBadge.style.borderLeftColor = state.fate.accent;
+      fateBadgeName.textContent = state.fate.name;
+      fateBadgeDesc.textContent = state.fate.desc;
+    }
+
     if (curr) {
       activeTurnBanner.style.borderLeftColor = curr.color;
       turnAvatarEl.style.background = curr.color;
@@ -1157,7 +1299,11 @@
     // Trigger Animasi Kartu Acak Urutan Main saat game baru dimulai
     if (state.turnOrderReveal && state.turnOrderReveal.id !== lastOrderRevealId) {
       lastOrderRevealId = state.turnOrderReveal.id;
-      showTurnOrderReveal(state.turnOrderReveal);
+      const reveal = state.turnOrderReveal;
+      showFateWheel(reveal).then(() => {
+        // Batalkan jika sementara itu host sudah reset atau memulai game lain
+        if (lastOrderRevealId === reveal.id) showTurnOrderReveal(reveal);
+      });
     }
 
     // Dadu
@@ -1170,12 +1316,18 @@
         void diceStageEl.offsetWidth;
         diceStageEl.classList.add('popping');
       }
-      renderDie(die1El, state.lastDice.d1);
-      renderDie(die2El, state.lastDice.d2);
-      diceTotalEl.textContent = `TOTAL ${state.lastDice.total}${state.lastDice.isDouble ? ' · KEMBAR!' : ''}`;
-      diceSubEl.textContent = `Dadu ${state.lastDice.d1} + ${state.lastDice.d2}`;
+      const ld = state.lastDice;
+      renderDie(die1El, ld.d1);
+      die2El.style.display = ld.single ? 'none' : '';
+      if (!ld.single) renderDie(die2El, ld.d2);
+      const modText = ld.mod ? (ld.mod > 0 ? ` +${ld.mod}` : ` ${ld.mod}`) : '';
+      diceTotalEl.textContent = `TOTAL ${ld.total}${ld.isDouble ? ' · KEMBAR!' : ''}`;
+      diceSubEl.textContent = ld.single
+        ? `1 dadu: ${ld.d1}${modText}`
+        : `Dadu ${ld.d1} + ${ld.d2}${modText}`;
     } else {
       renderDie(die1El, 1);
+      die2El.style.display = '';
       renderDie(die2El, 6);
       diceTotalEl.textContent = 'SIAP LEMPAR DADU';
       diceSubEl.textContent = 'Gunakan HP pemain aktif untuk roll';
@@ -1187,21 +1339,11 @@
       spotlightTitle.textContent = state.lastEvent.title;
       spotlightDetail.textContent = `${state.lastEvent.subtitle} — ${state.lastEvent.detail}`;
 
-      if (state.lastEvent.type !== 'card') {
+      if (state.lastEvent.type === 'deploy_card') {
+        playSfx('card_reveal');
+        showDeployReveal(state.lastEvent);
+      } else if (state.lastEvent.type !== 'card') {
         playSfx(state.lastEvent.type);
-        // Hanya tampilkan toast singkat di pojok sidebar untuk kejadian penting agar tidak berisik
-        const notableTypes = new Set(['buy', 'upgrade', 'rent', 'tax', 'jail', 'bankrupt', 'transfer', 'trade', 'coffee_pot', 'quiz_pass', 'quiz_fail', 'shield_block', 'warn', 'good']);
-        if (notableTypes.has(state.lastEvent.type)) {
-          const pillKind =
-            state.lastEvent.type === 'jail' || state.lastEvent.type === 'bankrupt' || state.lastEvent.type === 'tax' || state.lastEvent.type === 'quiz_fail'
-              ? 'error'
-              : state.lastEvent.type === 'rent' || state.lastEvent.type === 'warn'
-                ? 'warn'
-                : state.lastEvent.type === 'buy' || state.lastEvent.type === 'upgrade' || state.lastEvent.type === 'coffee_pot' || state.lastEvent.type === 'quiz_pass' || state.lastEvent.type === 'good'
-                  ? 'good'
-                  : 'info';
-          showNotifyPill(`${state.lastEvent.subtitle} · ${state.lastEvent.detail || state.lastEvent.title}`, pillKind);
-        }
       }
     }
 
@@ -1215,6 +1357,12 @@
       tileEl.classList.toggle('active-tile', Boolean(isActiveTile));
 
       const prop = state.properties[tile.id];
+      const labelEl = document.getElementById(`price-${tile.id}`);
+      if (labelEl) {
+        labelEl.textContent = tile.type === 'tax'
+          ? `-${tile.amount} TKN`
+          : tile.type === 'go' ? `+${state.rules.goBonus} TKN` : `${tile.price} TKN`;
+      }
       const oldStripe = tileEl.querySelector('.tile-owner-stripe');
       if (oldStripe) oldStripe.remove();
       const oldStamp = tileEl.querySelector('.mortgage-stamp');
@@ -1341,12 +1489,16 @@
             <div class="player-row-main">
               <div class="player-row-name">
                 <span>${escapeHtml(p.name)}</span>
+              </div>
+              <div class="player-row-loc">
+                <span>${tileName}</span>
                 ${hasShield ? `<span class="tag-mini shield" title="Kartu Bebas Debug Aktif">${shieldSvg}×${p.jailFreeCards}</span>` : ''}
+                ${p.bankrupt ? '' : cardPips(p.cards)}
+                ${p.rentMult > 1 && !p.bankrupt ? `<span class="tag-mini">SEWA ×${p.rentMult}</span>` : ''}
                 ${p.isBot ? '<span class="tag-mini">AI</span>' : ''}
                 ${p.inJail && !p.bankrupt ? '<span class="tag-mini jail">DEBUG</span>' : ''}
                 ${!p.isBot && !p.connected ? '<span class="tag-mini">OFF</span>' : ''}
               </div>
-              <div class="player-row-loc">${tileName}</div>
             </div>
             <span class="stat-chip tokens ${p.tokens < 0 ? 'negative' : ''}">${p.bankrupt ? 'OUT' : `${p.tokens.toLocaleString('id-ID')}`}</span>
             <span class="stat-chip props" title="Jumlah Properti">${propCount}</span>
@@ -1480,6 +1632,7 @@
       pauseOverlay.classList.add('hidden');
       closeCardReveal();
       closeOrderReveal();
+      closeFateWheel();
       closeTitleDeed();
       for (const el of pawnElements.values()) el.remove();
       pawnElements.clear();
@@ -1557,7 +1710,10 @@
     socket.emit('host:update_settings', {
       startingTokens: clamped,
       freeParkingPot: setCoffeePot.checked,
-      enableQuiz: setEnableQuiz.checked
+      enableQuiz: setEnableQuiz.checked,
+      enableFate: setEnableFate.checked,
+      enableCards: setEnableCards.checked,
+      fateChoice: setEnableFate.checked || setFateMode.value === 'random' ? null : setFateMode.value || null
     });
   }
 
@@ -1577,6 +1733,17 @@
 
   setCoffeePot.addEventListener('change', () => pushSettings(false));
   setEnableQuiz.addEventListener('change', () => pushSettings(false));
+  setEnableFate.addEventListener('change', () => {
+    setFateMode.value = setEnableFate.checked ? 'random' : '';
+    pushSettings(false);
+  });
+  setEnableCards.addEventListener('change', () => pushSettings(false));
+  // Memilih efek tertentu mematikan acak Wheel of Fate
+  setFateMode.addEventListener('change', () => {
+    setEnableFate.checked = setFateMode.value === 'random';
+    if (FATES.find(f => f.id === setFateMode.value)?.rules.goldOnly) setEnableCards.checked = true;
+    pushSettings(false);
+  });
 
   document.getElementById('btn-end-game').addEventListener('click', () => {
     if (confirm('Akhiri permainan sekarang dan hitung pemenang berdasarkan total kekayaan Token + Aset?')) {

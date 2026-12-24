@@ -1,10 +1,18 @@
 const crypto = require('crypto');
 const { COLOR_GROUPS, TILES } = require('./boardData');
 const { RUNTIME_CARDS, BENGKOD_CARDS, DEBUG_QUIZZES } = require('./cardsData');
+const { FATE_EFFECTS, getFate, getRules, applyFateToTiles } = require('./fateData');
+const {
+  MAX_HAND, OFFER_SIZE, REROLLS_PER_OFFER, TIER_INFO, BACKUP_RESTORE_BALANCE,
+  getCardDef, freshTurnFlags, pickTier, pickOtherCardId, applyCard, planBotCard
+} = require('./deployCards');
 
-const JAIL_FINE = 300;
 const MAX_QUIZ_ATTEMPTS = 3;
-const QUIZ_TIME_MS = 10000;
+
+// Status sementara akibat Kartu Deploy.
+const freshCardState = () => ({
+  diceDebuff: 0, deadline: false, vendorLockBy: null, doubleRent: false, loans: [], pendingLanding: false
+});
 
 const PLAYER_COLORS = [
   '#ED1B24', // Classic Red
@@ -53,6 +61,7 @@ class MonopolyEngine {
     this.runtimeDeck = shuffle(RUNTIME_CARDS);
     this.bengkodDeck = shuffle(BENGKOD_CARDS);
     this.quizPool = shuffle(DEBUG_QUIZZES);
+    this.tiles = TILES;
 
     this.state = {
       status: 'lobby', // lobby | playing | finished
@@ -63,8 +72,15 @@ class MonopolyEngine {
         startingTokens: 1500,
         goBonus: 200,
         freeParkingPot: true,
-        enableQuiz: true
+        enableQuiz: true,
+        enableFate: true,
+        fateChoice: null, // efek pilihan host, dipakai kalau acak (enableFate) mati
+        enableCards: true
       },
+      fate: null,
+      turnFlags: freshTurnFlags(),
+      tierSchedule: [], // warna kartu DEPLOY ke-1, ke-2, dst. sama untuk semua pemain
+      upgradeCountThisTurn: 0,
       players: [],
       properties: this.createInitialProperties(),
       turnIndex: 0,
@@ -92,16 +108,30 @@ class MonopolyEngine {
 
   createInitialProperties() {
     const props = {};
-    for (const tile of TILES) {
+    for (const tile of this.tiles) {
       if (tile.type === 'property' || tile.type === 'server' || tile.type === 'utility') {
         props[tile.id] = {
           ownerId: null,
           level: 0, // 0=tanah, 1..4=Container, 5=Data Center
-          mortgaged: false
+          mortgaged: false,
+          frozenUntilTurn: 0
         };
       }
     }
     return props;
+  }
+
+  getRules() {
+    return getRules(this.state.fate?.id);
+  }
+
+  getGoBonus() {
+    return this.state.settings.goBonus * this.getRules().goBonusMultiplier;
+  }
+
+  setFate(fate) {
+    this.state.fate = fate ? { id: fate.id, name: fate.name, desc: fate.desc, accent: fate.accent } : null;
+    this.tiles = applyFateToTiles(TILES, fate?.id);
   }
 
   clearBotTimer() {
@@ -136,7 +166,8 @@ class MonopolyEngine {
     return {
       ...this.state,
       serverTime: Date.now(),
-      tiles: TILES,
+      rules: { ...this.getRules(), goBonus: this.getGoBonus() },
+      tiles: this.tiles,
       colorGroups: COLOR_GROUPS
     };
   }
@@ -210,6 +241,19 @@ class MonopolyEngine {
     if (typeof newSettings.enableQuiz === 'boolean') {
       this.state.settings.enableQuiz = newSettings.enableQuiz;
     }
+    if (typeof newSettings.enableFate === 'boolean') {
+      this.state.settings.enableFate = newSettings.enableFate;
+    }
+    if (typeof newSettings.enableCards === 'boolean') {
+      this.state.settings.enableCards = newSettings.enableCards;
+    }
+    if (newSettings.fateChoice !== undefined) {
+      this.state.settings.fateChoice = getFate(newSettings.fateChoice)?.id || null;
+    }
+    const { settings } = this.state;
+    if (settings.enableFate || (!settings.enableCards && getRules(settings.fateChoice).goldOnly)) {
+      settings.fateChoice = null;
+    }
     this.emitState();
     return { ok: true };
   }
@@ -267,6 +311,14 @@ class MonopolyEngine {
       jailTurns: 0,
       jailQuizAttempts: 0,
       jailFreeCards: 0,
+      ...freshCardState(),
+      cards: [],
+      deployCount: 0,
+      nextTier: null,
+      cardOffers: [],
+      rentMult: 1,
+      oneDieNext: false,
+      lastPayment: null,
       bankrupt: false,
       surrendered: false,
       lucky: false,
@@ -309,6 +361,14 @@ class MonopolyEngine {
       jailTurns: 0,
       jailQuizAttempts: 0,
       jailFreeCards: 0,
+      ...freshCardState(),
+      cards: [],
+      deployCount: 0,
+      nextTier: null,
+      cardOffers: [],
+      rentMult: 1,
+      oneDieNext: false,
+      lastPayment: null,
       bankrupt: false,
       surrendered: false,
       lucky: false,
@@ -374,6 +434,13 @@ class MonopolyEngine {
         [this.state.players[0], this.state.players[idx]] = [this.state.players[idx], this.state.players[0]];
       }
     }
+    // Efek khusus kartu tidak ikut diundi kalau Kartu Deploy dimatikan
+    const fatePool = FATE_EFFECTS.filter(f => this.state.settings.enableCards || !f.rules.goldOnly);
+    const fate = this.state.settings.enableFate
+      ? fatePool[Math.floor(Math.random() * fatePool.length)]
+      : getFate(this.state.settings.fateChoice);
+    this.setFate(fate);
+    const rules = this.getRules();
     this.state.properties = this.createInitialProperties();
     this.state.coffeePot = this.state.settings.freeParkingPot ? 100 : 0;
     this.state.turnIndex = 0;
@@ -383,6 +450,8 @@ class MonopolyEngine {
     this.state.canRollAgain = false;
     this.state.boughtTileThisTurn = null;
     this.state.upgradedTileThisTurn = null;
+    this.state.upgradeCountThisTurn = 0;
+    this.state.turnFlags = freshTurnFlags();
     this.state.lastDice = null;
     this.state.lastCardEvent = null;
     this.state.lastMove = null;
@@ -390,13 +459,22 @@ class MonopolyEngine {
     this.state.winnerId = null;
     this.state.rankings = [];
 
+    this.state.tierSchedule = [];
     for (const p of this.state.players) {
-      p.tokens = this.state.settings.startingTokens;
+      Object.assign(p, freshCardState());
+      p.deployCount = 0;
+      p.cardOffers = [];
+      p.nextTier = this.state.settings.enableCards ? this.tierAt(0) : null;
+      p.tokens = Math.round(this.state.settings.startingTokens * rules.startingTokensMultiplier);
       p.position = 0;
       p.inJail = false;
       p.jailTurns = 0;
       p.jailQuizAttempts = 0;
-      p.jailFreeCards = 0;
+      p.jailFreeCards = rules.startingJailCards;
+      p.cards = [];
+      p.rentMult = 1;
+      p.oneDieNext = false;
+      p.lastPayment = null;
       p.bankrupt = false;
       p.surrendered = false;
       p.transactions = [];
@@ -413,16 +491,19 @@ class MonopolyEngine {
         isBot: p.isBot,
         rank: idx + 1
       })),
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      fate: this.state.fate,
+      wheel: fate && this.state.settings.enableFate ? fatePool.map(f => ({ id: f.id, name: f.name, accent: f.accent })) : []
     };
 
     const first = this.getCurrentPlayer();
+    if (fate) this.addLog(`MODE: ${fate.name} — ${fate.desc}`, 'system');
     this.addLog(`=== GAME DIMULAI! Urutan main diacak — ${first.name} mendapat giliran #1! ===`, 'system');
     this.setEvent(
       'game_start',
       'MONOPOLI BENGKOD DIMULAI!',
       `Giliran pertama: ${first.avatar} ${first.name}`,
-      'Gunakan HP kalian untuk roll dadu dan kelola Token Bank!',
+      fate ? `Mode: ${fate.name} — ${fate.desc}` : 'Gunakan HP kalian untuk roll dadu dan kelola Token Bank!',
       first.color
     );
     this.emitState();
@@ -450,10 +531,17 @@ class MonopolyEngine {
   }
 
   calculateRent(tileId, diceTotal = 7) {
-    const tile = TILES[tileId];
+    const tile = this.tiles[tileId];
     const prop = this.state.properties[tileId];
     if (!tile || !prop || !prop.ownerId || prop.mortgaged) return 0;
+    if ((prop.frozenUntilTurn || 0) > this.state.turnNumber) return 0;
+    const rent = this.calculateBaseRent(tile, prop, diceTotal);
+    const owner = this.getPlayer(prop.ownerId);
+    const mult = (owner && owner.rentMult > 1 ? owner.rentMult : 1) * (prop.overclocked ? 1.5 : 1);
+    return mult === 1 ? rent : Math.round(rent * mult);
+  }
 
+  calculateBaseRent(tile, prop, diceTotal) {
     if (tile.type === 'property') {
       if (prop.level === 0) {
         const base = tile.rent[0];
@@ -469,7 +557,7 @@ class MonopolyEngine {
 
     if (tile.type === 'utility') {
       const count = this.countOwnedInGroup(prop.ownerId, 'utility');
-      return diceTotal * (count >= 2 ? 10 : 4);
+      return Math.round(diceTotal * (count >= 2 ? 10 : 4) * this.getRules().rentMultiplier);
     }
 
     return 0;
@@ -479,7 +567,7 @@ class MonopolyEngine {
     const p = this.getPlayer(playerId);
     if (!p) return 0;
     let total = p.tokens;
-    for (const tile of TILES) {
+    for (const tile of this.tiles) {
       const prop = this.state.properties[tile.id];
       if (prop && prop.ownerId === playerId) {
         total += prop.mortgaged ? Math.floor(tile.price / 2) : tile.price;
@@ -495,13 +583,13 @@ class MonopolyEngine {
     const p = this.getPlayer(playerId);
     if (!p) return 0;
     let liquid = p.tokens;
-    for (const tile of TILES) {
+    for (const tile of this.tiles) {
       const prop = this.state.properties[tile.id];
       if (prop && prop.ownerId === playerId) {
         if (tile.buildCost && prop.level > 0) {
           liquid += prop.level * Math.floor(tile.buildCost / 2);
         }
-        if (!prop.mortgaged) {
+        if (!prop.mortgaged && !this.getRules().noMortgage) {
           liquid += tile.mortgage;
         }
       }
@@ -528,7 +616,7 @@ class MonopolyEngine {
       this.addLog('=== PERMAINAN DI-PAUSE OLEH HOST ===', 'system');
     } else {
       if (this.state.activeQuiz) {
-        this.armQuizTimer(this.state.activeQuiz.remainingMs || QUIZ_TIME_MS);
+        this.armQuizTimer(this.state.activeQuiz.remainingMs || this.getRules().quizTimeMs);
       }
       this.addLog('=== PERMAINAN DILANJUTKAN ===', 'system');
     }
@@ -583,9 +671,19 @@ class MonopolyEngine {
     restored.activeSaveId = saveMeta.id || null;
     restored.activeSaveName = saveMeta.name || 'Game Tersimpan';
     restored.players = restored.players.map(p => ({
+      ...freshCardState(),
+      cards: [],
+      deployCount: 0,
+      nextTier: null,
+      cardOffers: [],
+      rentMult: 1,
+      oneDieNext: false,
+      lastPayment: null,
       ...p,
       connected: Boolean(p.isBot)
     }));
+    restored.turnFlags = { ...freshTurnFlags(), ...(restored.turnFlags || {}) };
+    if (restored.settings && restored.settings.enableCards === undefined) restored.settings.enableCards = true;
     // Hapus animasi turnOrderReveal / lastMove lama agar tidak replay saat load
     if (restored.activeQuiz) restored.activeQuiz.endsAt = null;
     restored.turnOrderReveal = null;
@@ -593,6 +691,11 @@ class MonopolyEngine {
     restored.lastCardEvent = null;
 
     this.state = restored;
+    if (!Array.isArray(this.state.tierSchedule)) this.state.tierSchedule = [];
+    if (this.state.settings.enableCards) {
+      for (const p of this.state.players) p.nextTier = this.tierAt(p.deployCount);
+    }
+    this.setFate(getFate(restored.fate?.id));
     this.runtimeDeck = Array.isArray(snapshot.runtimeDeck) && snapshot.runtimeDeck.length > 0
       ? JSON.parse(JSON.stringify(snapshot.runtimeDeck))
       : shuffle(RUNTIME_CARDS);
@@ -607,6 +710,265 @@ class MonopolyEngine {
     this.addLog(`=== LOAD SAVE "${restored.activeSaveName}" (Turn #${restored.turnNumber}) — Game di-PAUSE, scan QR untuk reconnect lalu klik Lanjutkan ===`, 'system');
     this.emitState();
     return { ok: true };
+  }
+
+  // --- KARTU DEPLOY ---
+  flagsFor(player) {
+    const curr = this.getCurrentPlayer();
+    return curr && curr.id === player.id ? this.state.turnFlags : freshTurnFlags();
+  }
+
+  getBuyPrice(player, tile) {
+    const pct = this.flagsFor(player).buyDiscountPct || 0;
+    return pct > 0 ? Math.ceil(tile.price * (1 - pct / 100)) : tile.price;
+  }
+
+  getBuildCost(player, tile) {
+    const pct = this.flagsFor(player).buildDiscountPct || 0;
+    return pct > 0 ? Math.ceil(tile.buildCost * (1 - pct / 100)) : tile.buildCost;
+  }
+
+  awardDeployPass(player) {
+    const bonus = this.getGoBonus();
+    this.changeTokens(player, bonus, 'Melewati DEPLOY / START (Sprint Bonus)');
+    this.addLog(`${player.avatar} ${player.name} melewati DEPLOY! Dapat +${bonus} TKN.`, 'good');
+    this.grantDeployCard(player);
+  }
+
+  tierAt(index) {
+    const schedule = this.state.tierSchedule;
+    while (schedule.length <= index) schedule.push(this.getRules().goldOnly ? 'gold' : pickTier());
+    return schedule[index];
+  }
+
+  grantDeployCard(player) {
+    if (!this.state.settings.enableCards || player.bankrupt) return;
+    const tier = this.tierAt(player.deployCount);
+    player.deployCount += 1;
+    player.nextTier = this.tierAt(player.deployCount);
+
+    const ids = [];
+    while (ids.length < OFFER_SIZE) ids.push(pickOtherCardId(tier, ids));
+    const offer = {
+      uid: crypto.randomBytes(4).toString('hex'),
+      tier,
+      rerolls: REROLLS_PER_OFFER,
+      options: ids.map(id => ({ id }))
+    };
+    player.cardOffers.push(offer);
+    this.addLog(`${player.name} dapat pilihan Kartu Deploy ${TIER_INFO[tier].label.toUpperCase()}.`, 'good');
+    if (player.isBot) this.botResolveOffer(player, offer);
+  }
+
+  botResolveOffer(bot, offer) {
+    const id = offer.options[Math.floor(Math.random() * offer.options.length)].id;
+    let replaceUid = null;
+    if (bot.cards.length >= MAX_HAND) {
+      const rank = { blue: 1, purple: 2, gold: 3 };
+      const weakest = [...bot.cards].sort((a, b) => rank[a.tier] - rank[b.tier])[0];
+      if (rank[weakest.tier] >= rank[offer.tier]) return this.removeOffer(bot, offer.uid);
+      replaceUid = weakest.uid;
+    }
+    this.keepOfferedCard(bot, offer, id, replaceUid);
+  }
+
+  removeOffer(player, offerUid) {
+    player.cardOffers = player.cardOffers.filter(o => o.uid !== offerUid);
+  }
+
+  keepOfferedCard(player, offer, id, replaceUid) {
+    if (replaceUid) player.cards = player.cards.filter(c => c.uid !== replaceUid);
+    player.cards.push({ uid: crypto.randomBytes(4).toString('hex'), id, tier: offer.tier });
+    this.removeOffer(player, offer.uid);
+  }
+
+  // Pilihan kartu boleh diurus kapan saja selama game berjalan (bisa didapat di luar giliran).
+  findOffer(playerId, offerUid) {
+    if (!this.state.settings.enableCards) return { ok: false, error: 'Kartu Deploy dimatikan oleh Host.' };
+    if (this.state.status !== 'playing') return { ok: false, error: 'Game belum berjalan.' };
+    if (this.state.paused) return { ok: false, error: 'Permainan sedang di-PAUSE oleh Host.' };
+    const player = this.getPlayer(playerId);
+    if (!player || player.bankrupt) return { ok: false, error: 'Kamu sudah keluar dari permainan.' };
+    const offer = player.cardOffers.find(o => o.uid === offerUid);
+    if (!offer) return { ok: false, error: 'Pilihan kartu sudah tidak ada.' };
+    return { ok: true, player, offer };
+  }
+
+  rerollCardOffer(playerId, { uid, index } = {}) {
+    const found = this.findOffer(playerId, uid);
+    if (!found.ok) return found;
+    const { offer } = found;
+    const slot = offer.options[Number(index)];
+    if (!slot) return { ok: false, error: 'Pilihan kartu tidak valid.' };
+    if (!(offer.rerolls > 0)) return { ok: false, error: 'Jatah acak sudah habis.' };
+    slot.id = pickOtherCardId(offer.tier, offer.options.map(o => o.id));
+    offer.rerolls -= 1;
+    this.emitState();
+    return { ok: true };
+  }
+
+  chooseCardOffer(playerId, { uid, index, replaceUid } = {}) {
+    const found = this.findOffer(playerId, uid);
+    if (!found.ok) return found;
+    const { player, offer } = found;
+    const slot = offer.options[Number(index)];
+    if (!slot) return { ok: false, error: 'Pilihan kartu tidak valid.' };
+    let replaced = null;
+    if (player.cards.length >= MAX_HAND) {
+      replaced = player.cards.find(c => c.uid === replaceUid);
+      if (!replaced) return { ok: false, error: 'Tangan penuh: pilih 1 kartu lama yang dibuang.' };
+    }
+    this.keepOfferedCard(player, offer, slot.id, replaced?.uid);
+    this.emitState();
+    return { ok: true, detail: `${getCardDef(slot.id).name} disimpan.` };
+  }
+
+  skipCardOffer(playerId, { uid } = {}) {
+    const found = this.findOffer(playerId, uid);
+    if (!found.ok) return found;
+    this.removeOffer(found.player, uid);
+    this.emitState();
+    return { ok: true };
+  }
+
+  tryBackupRestore(player) {
+    if (!this.state.settings.enableCards || player.bankrupt || player.tokens >= BACKUP_RESTORE_BALANCE) return false;
+    const idx = player.cards.findIndex(c => c.id === 'backup_restore');
+    if (idx === -1) return false;
+    player.cards.splice(idx, 1);
+    this.changeTokens(player, BACKUP_RESTORE_BALANCE - player.tokens, 'Kartu Backup Restore');
+    this.addLog(`BACKUP RESTORE! ${player.name} nyaris bangkrut tapi saldo dipulihkan jadi ${BACKUP_RESTORE_BALANCE} TKN.`, 'good');
+    this.setEvent(
+      'deploy_card',
+      'KARTU EMAS: BACKUP RESTORE',
+      `${player.avatar} ${player.name} selamat dari bangkrut`,
+      `Saldo dipulihkan jadi ${BACKUP_RESTORE_BALANCE} TKN.`,
+      TIER_INFO.gold.color,
+      { playerId: player.id, tier: 'gold', cardId: 'backup_restore' }
+    );
+    return true;
+  }
+
+  // Gerakkan lawan (bukan pemain aktif) tanpa merusak fase giliran pemain aktif.
+  applyRemoteMove(target, steps) {
+    const saved = {
+      phase: this.state.phase,
+      canRollAgain: this.state.canRollAgain,
+      doublesCount: this.state.doublesCount,
+      boughtTileThisTurn: this.state.boughtTileThisTurn
+    };
+    this._currentMoveSegments = [];
+    this.movePlayerSteps(target, steps, true, true);
+    this.finalizeMove(target.id);
+    if (this.state.status === 'playing') {
+      Object.assign(this.state, saved);
+      this.checkPlayerSolidity(target);
+    }
+  }
+
+  endBuyPhase() {
+    this.state.phase = this.state.turnFlags.resumeRoll ? 'waiting_roll' : 'can_end_turn';
+    this.state.turnFlags.resumeRoll = false;
+  }
+
+  teleport(player, tileId) {
+    this.recordMoveSegment(player.position, tileId, 'teleport', true);
+    player.position = tileId;
+    player.pendingLanding = false;
+  }
+
+  // Gerakan pemain aktif lewat kartu. Jika dipakai sebelum roll, jatah roll tidak hilang.
+  moveSelf(player, move) {
+    const beforeRoll = this.state.phase === 'waiting_roll';
+    this._currentMoveSegments = [];
+    move();
+    this.finalizeMove(player.id);
+    if (!beforeRoll || player.inJail || this.state.status !== 'playing') return;
+    if (this.state.phase === 'buy_decision') this.state.turnFlags.resumeRoll = true;
+    else this.state.phase = 'waiting_roll';
+  }
+
+  jailOpponent(target, reason) {
+    const { phase, canRollAgain, doublesCount } = this.state;
+    this._currentMoveSegments = [];
+    this.sendToJail(target, reason, true);
+    this.finalizeMove(target.id);
+    Object.assign(this.state, { phase, canRollAgain, doublesCount });
+  }
+
+  startTurnEffects(player) {
+    for (const p of this.state.players) {
+      if (p.vendorLockBy === player.id) p.vendorLockBy = null;
+    }
+    for (const prop of Object.values(this.state.properties)) {
+      if (prop.ownerId === player.id) prop.overclocked = false;
+    }
+
+    // Tagihan Flash Loan
+    for (const loan of player.loans || []) loan.turnsLeft -= 1;
+    const due = (player.loans || []).filter(l => l.turnsLeft <= 0);
+    if (due.length) {
+      player.loans = player.loans.filter(l => l.turnsLeft > 0);
+      for (const loan of due) this.changeTokens(player, -loan.amount, 'Bayar Flash Loan');
+      this.addLog(`${player.name} membayar tagihan Flash Loan ${due.reduce((s, l) => s + l.amount, 0)} TKN.`, 'warn');
+    }
+
+    // Jebakan Swap Port: efek petak berlaku sebelum roll
+    if (player.pendingLanding && !player.inJail) {
+      player.pendingLanding = false;
+      this.addLog(`${player.name} terkena jebakan Swap Port di ${this.tiles[player.position].name}.`, 'warn');
+      this._currentMoveSegments = [];
+      this.resolveLanding(player);
+      this.finalizeMove(player.id);
+      if (!player.inJail) {
+        this.state.phase = 'waiting_roll';
+        this.state.canRollAgain = false;
+      }
+    }
+
+    this.checkPlayerSolidity(player);
+  }
+
+  useDeployCard(playerId, payload = {}) {
+    if (!this.state.settings.enableCards) return { ok: false, error: 'Kartu Deploy dimatikan oleh Host.' };
+    const check = this.assertCurrentTurn(playerId);
+    if (!check.ok) return check;
+    const player = check.player;
+    if (player.bankrupt) return { ok: false, error: 'Kamu sudah keluar dari permainan.' };
+
+    const card = player.cards.find(c => c.uid === payload.uid);
+    if (!card) return { ok: false, error: 'Kartu tidak ada di tanganmu.' };
+    const def = getCardDef(card.id);
+    if (!def) return { ok: false, error: 'Kartu tidak dikenal.' };
+    if (def.auto) return { ok: false, error: `${def.name} aktif otomatis saat kamu akan bangkrut.` };
+    if (this.state.turnFlags.cardUsed) return { ok: false, error: 'Kamu sudah memakai 1 kartu di giliran ini.' };
+    if (!def.phases.includes(this.state.phase)) {
+      return { ok: false, error: `${def.name} hanya bisa dipakai: ${def.when.toLowerCase()}.` };
+    }
+    if (def.noJail && player.inJail) return { ok: false, error: `${def.name} tidak bisa dipakai saat di Debug Room.` };
+    if (def.onlyJail && !player.inJail) return { ok: false, error: `${def.name} hanya untuk pemain di Debug Room.` };
+
+    const res = applyCard(this, player, def, payload);
+    if (!res.ok) return res;
+
+    player.cards = player.cards.filter(c => c.uid !== card.uid);
+    this.state.turnFlags.cardUsed = true;
+    const tier = TIER_INFO[def.tier];
+    this.addLog(`KARTU ${tier.label.toUpperCase()} [${player.name}]: ${def.name} — ${res.detail}`, 'card');
+    if (this.state.status === 'playing') {
+      this.setEvent(
+        'deploy_card',
+        `KARTU ${tier.label.toUpperCase()}: ${def.name.toUpperCase()}`,
+        `${player.avatar} ${player.name}`,
+        res.detail,
+        tier.color,
+        { playerId: player.id, tier: def.tier, cardId: def.id }
+      );
+      this.checkPlayerSolidity(player);
+    }
+    this.emitState();
+    this.maybeRunBot();
+    return { ok: true, detail: res.detail };
   }
 
   // --- AKSI GILIRAN ---
@@ -639,7 +1001,7 @@ class MonopolyEngine {
       const scored = [];
       for (let total = 2; total <= 12; total++) {
         const targetPos = (player.position + total) % 40;
-        const tile = TILES[targetPos];
+        const tile = this.tiles[targetPos];
         let score = player.position + total >= 40 ? 15 : 0;
 
         if (tile.type === 'go') {
@@ -700,13 +1062,32 @@ class MonopolyEngine {
     if (!check.ok) return check;
     const player = check.player;
 
-    const { d1, d2 } = this.rollDiceForPlayer(player);
-    const total = d1 + d2;
-    const isDouble = d1 === d2;
+    let { d1, d2 } = this.rollDiceForPlayer(player);
+    let mod = 0;
+    let single = false;
+    if (!player.inJail) {
+      const f = this.state.turnFlags;
+      if (f.forceDie) d1 = f.forceDie;
+      single = Boolean(f.oneDie || player.oneDieNext);
+      mod = f.diceMod || 0;
+      f.forceDie = null;
+      f.oneDie = false;
+      f.diceMod = 0;
+      player.oneDieNext = false;
+      mod += player.diceDebuff || 0;
+      player.diceDebuff = 0;
+      if (single) d2 = null;
+    }
+    const isDouble = !single && d1 === d2;
+    const total = Math.max(1, d1 + (single ? 0 : d2) + mod);
+    const diceText = single
+      ? `[${d1}${mod ? (mod > 0 ? ` +${mod}` : ` ${mod}`) : ''} = ${total}]`
+      : `[${d1} + ${d2}${mod ? (mod > 0 ? ` +${mod}` : ` ${mod}`) : ''} = ${total}]`;
 
-    this.state.lastDice = { d1, d2, total, isDouble, rolledAt: Date.now() };
+    this.state.lastDice = { d1, d2, total, isDouble, mod, single, rolledAt: Date.now() };
     this.state.boughtTileThisTurn = null;
     this.state.upgradedTileThisTurn = null;
+    this.state.upgradeCountThisTurn = 0;
     this._currentMoveSegments = [];
 
     // Jika sedang di Debug Room (Jail)
@@ -724,7 +1105,7 @@ class MonopolyEngine {
           player.inJail = false;
           player.jailTurns = 0;
           player.jailQuizAttempts = 0;
-          const fine = JAIL_FINE;
+          const fine = this.getRules().jailFine;
           this.changeTokens(player, -fine, 'Hotfix paksa Debug Room (3 giliran)');
           if (this.state.settings.freeParkingPot) this.state.coffeePot += fine;
           this.addLog(`${player.name} gagal kembar 3x [${d1}+${d2}], bayar Hotfix ${fine} TKN lalu maju ${total}.`, 'warn');
@@ -766,7 +1147,7 @@ class MonopolyEngine {
     }
 
     this.addLog(
-      `${player.avatar} ${player.name} melempar dadu [${d1} + ${d2} = ${total}]${isDouble ? ' (KEMBAR!)' : ''}.`,
+      `${player.avatar} ${player.name} melempar dadu ${diceText}${single ? ' (1 dadu)' : ''}${isDouble ? ' (KEMBAR!)' : ''}.`,
       'roll'
     );
     this.movePlayerSteps(player, total, true);
@@ -781,7 +1162,7 @@ class MonopolyEngine {
     const check = this.assertCurrentTurn(playerId, ['in_jail_choice']);
     if (!check.ok) return check;
     const player = check.player;
-    const fine = JAIL_FINE;
+    const fine = this.getRules().jailFine;
     if (player.tokens < fine) {
       return { ok: false, error: `Token tidak cukup (butuh ${fine} TKN).` };
     }
@@ -841,7 +1222,7 @@ class MonopolyEngine {
     if ((player.jailQuizAttempts || 0) >= MAX_QUIZ_ATTEMPTS) {
       return {
         ok: false,
-        error: `Kesempatan Debug Quiz sudah habis (${MAX_QUIZ_ATTEMPTS}/${MAX_QUIZ_ATTEMPTS}). Wajib Roll Dadu atau bayar ${JAIL_FINE} TKN!`
+        error: `Kesempatan Debug Quiz sudah habis (${MAX_QUIZ_ATTEMPTS}/${MAX_QUIZ_ATTEMPTS}). Wajib Roll Dadu atau bayar ${this.getRules().jailFine} TKN!`
       };
     }
     if (this.quizPool.length === 0) {
@@ -856,11 +1237,11 @@ class MonopolyEngine {
       options: quiz.options,
       attemptNumber: (player.jailQuizAttempts || 0) + 1,
       maxAttempts: MAX_QUIZ_ATTEMPTS,
-      timeLimitMs: QUIZ_TIME_MS,
+      timeLimitMs: this.getRules().quizTimeMs,
       endsAt: null,
-      remainingMs: QUIZ_TIME_MS
+      remainingMs: this.getRules().quizTimeMs
     };
-    this.armQuizTimer(QUIZ_TIME_MS);
+    this.armQuizTimer(this.state.activeQuiz.timeLimitMs);
     this.state.phase = 'quiz_active';
     this.addLog(`${player.name} memulai Debug Quiz (${this.state.activeQuiz.attemptNumber}/${MAX_QUIZ_ATTEMPTS}) di Debug Room.`, 'info');
     this.setEvent(
@@ -889,10 +1270,10 @@ class MonopolyEngine {
     this.setEvent(
       'quiz_fail',
       timedOut ? 'WAKTU HABIS!' : 'SYNTAX ERROR!',
-      timedOut ? `${player.name} tidak menjawab dalam ${QUIZ_TIME_MS / 1000} detik` : `${player.name} menjawab kurang tepat`,
+      timedOut ? `${player.name} tidak menjawab dalam ${this.getRules().quizTimeMs / 1000} detik` : `${player.name} menjawab kurang tepat`,
       remaining > 0
         ? `Tetap di Debug Room giliran ini. Sisa kesempatan Debug Quiz: ${remaining}x.`
-        : 'Kesempatan Debug Quiz habis (3/3)! Giliran berikutnya wajib Roll Dadu atau bayar 300 TKN.',
+        : `Kesempatan Debug Quiz habis (3/3)! Giliran berikutnya wajib Roll Dadu atau bayar ${this.getRules().jailFine} TKN.`,
       '#DC2626',
       { playerId: player.id }
     );
@@ -1009,6 +1390,7 @@ class MonopolyEngine {
   }
 
   movePlayerSteps(player, steps, triggerLanding = true, afterCard = false) {
+    player.pendingLanding = false;
     const oldPos = player.position;
     let newPos = (oldPos + steps) % 40;
     if (newPos < 0) newPos += 40;
@@ -1016,9 +1398,7 @@ class MonopolyEngine {
     this.recordMoveSegment(oldPos, newPos, steps < 0 ? 'backward' : 'forward', afterCard);
 
     if (steps > 0 && oldPos + steps >= 40) {
-      const bonus = this.state.settings.goBonus;
-      this.changeTokens(player, bonus, 'Melewati DEPLOY / START (Sprint Bonus)');
-      this.addLog(`${player.avatar} ${player.name} melewati DEPLOY! Dapat +${bonus} TKN.`, 'good');
+      this.awardDeployPass(player);
     }
 
     player.position = newPos;
@@ -1028,19 +1408,18 @@ class MonopolyEngine {
   }
 
   movePlayerTo(player, targetTileId, collectGo = true, afterCard = false) {
+    player.pendingLanding = false;
     const oldPos = player.position;
     this.recordMoveSegment(oldPos, targetTileId, 'forward', afterCard);
     if (collectGo && targetTileId <= oldPos && targetTileId !== oldPos) {
-      const bonus = this.state.settings.goBonus;
-      this.changeTokens(player, bonus, 'Melewati DEPLOY / START (Sprint Bonus)');
-      this.addLog(`${player.avatar} ${player.name} melewati DEPLOY! Dapat +${bonus} TKN.`, 'good');
+      this.awardDeployPass(player);
     }
     player.position = targetTileId;
     this.resolveLanding(player);
   }
 
   resolveLanding(player) {
-    const tile = TILES[player.position];
+    const tile = this.tiles[player.position];
     const diceTotal = this.state.lastDice ? this.state.lastDice.total : 7;
 
     if (tile.type === 'go') {
@@ -1049,7 +1428,7 @@ class MonopolyEngine {
         'go',
         'DEPLOY / START',
         `${player.avatar} ${player.name} mendarat di DEPLOY`,
-        `Bonus +${this.state.settings.goBonus} TKN telah masuk ke dompet!`,
+        `Bonus +${this.getGoBonus()} TKN telah masuk ke dompet!`,
         '#22C55E',
         { playerId: player.id, tileId: tile.id }
       );
@@ -1103,8 +1482,10 @@ class MonopolyEngine {
     }
 
     if (tile.type === 'tax') {
-      const amt = tile.amount;
+      let amt = tile.amount;
+      if (this.flagsFor(player).taxHalf) amt = Math.floor(amt / 2);
       this.changeTokens(player, -amt, `Pajak: ${tile.name}`);
+      player.lastPayment = { amount: amt, kind: 'tax' };
       if (this.state.settings.freeParkingPot) {
         this.state.coffeePot += amt;
       }
@@ -1129,13 +1510,14 @@ class MonopolyEngine {
     // Property, Server, or Utility
     const prop = this.state.properties[tile.id];
     if (!prop.ownerId) {
-      if (player.tokens >= tile.price) {
+      const offerPrice = this.getBuyPrice(player, tile);
+      if (player.tokens >= offerPrice && !player.deadline) {
         this.state.phase = 'buy_decision';
         this.setEvent(
           'offer',
           `${tile.name}`,
           `Tersedia untuk ${player.avatar} ${player.name}`,
-          `Harga: ${tile.price} TKN — Cek HP untuk Beli atau Lewati!`,
+          `Harga: ${offerPrice} TKN — Cek HP untuk Beli atau Lewati!`,
           COLOR_GROUPS[tile.group]?.color || '#38BDF8',
           { playerId: player.id, tileId: tile.id }
         );
@@ -1145,8 +1527,8 @@ class MonopolyEngine {
         this.setEvent(
           'info',
           `${tile.name}`,
-          `Token ${player.name} tidak cukup`,
-          `Butuh ${tile.price} TKN untuk mengakuisisi aset ini.`,
+          player.deadline ? `${player.name} kena Deadline` : `Token ${player.name} tidak cukup`,
+          player.deadline ? 'Tidak bisa membeli di giliran ini.' : `Butuh ${tile.price} TKN untuk mengakuisisi aset ini.`,
           '#64748B',
           { playerId: player.id, tileId: tile.id }
         );
@@ -1184,16 +1566,48 @@ class MonopolyEngine {
       return;
     }
 
-    const rent = this.calculateRent(tile.id, diceTotal);
-    this.changeTokens(player, -rent, `Sewa akses ${tile.name} ke ${owner.name}`);
-    this.changeTokens(owner, rent, `Pendapatan sewa ${tile.name} dari ${player.name}`);
+    if ((prop.frozenUntilTurn || 0) > this.state.turnNumber) {
+      this.state.phase = 'can_end_turn';
+      this.addLog(`${tile.name} sedang Server Down — ${player.name} bebas sewa.`, 'info');
+      this.setEvent(
+        'info',
+        `${tile.name}`,
+        'SERVER DOWN',
+        'Properti ini tidak menarik sewa untuk sementara.',
+        '#6D28D9',
+        { playerId: player.id, tileId: tile.id }
+      );
+      return;
+    }
+
+    let rent = this.calculateRent(tile.id, diceTotal);
+    const flags = this.flagsFor(player);
+    let rentNote = '';
+    if (player.vendorLockBy) rent = Math.round(rent * 1.5);
+    if (owner.doubleRent && rent > 0 && !flags.rentFree) {
+      rent *= 2;
+      owner.doubleRent = false;
+    }
+    if (flags.rentFree) {
+      rent = 0;
+      rentNote = ' (Firewall)';
+    } else if (flags.rentDiscountPct > 0) {
+      const cut = Math.min(Math.floor(rent * flags.rentDiscountPct / 100), flags.rentDiscountCap ?? Infinity);
+      rent -= cut;
+      rentNote = ` (diskon -${cut})`;
+    }
+    if (rent > 0) {
+      this.changeTokens(player, -rent, `Sewa akses ${tile.name} ke ${owner.name}`);
+      this.changeTokens(owner, rent, `Pendapatan sewa ${tile.name} dari ${player.name}`);
+      player.lastPayment = { amount: rent, kind: 'rent' };
+    }
     this.state.phase = 'can_end_turn';
-    this.addLog(`${player.avatar} ${player.name} bayar sewa ${rent} TKN ke ${owner.avatar} ${owner.name} (${tile.name}).`, 'rent');
+    this.addLog(`${player.avatar} ${player.name} bayar sewa ${rent} TKN${rentNote} ke ${owner.avatar} ${owner.name} (${tile.name}).`, 'rent');
     this.setEvent(
       'rent',
       'BAYAR ACCESS FEE!',
       `${player.avatar} ${player.name} → ${owner.avatar} ${owner.name}`,
-      `${tile.name}: -${rent} TKN`,
+      `${tile.name}: -${rent} TKN${rentNote}`,
       '#F97316',
       { playerId: player.id, ownerId: owner.id, tileId: tile.id, amount: rent }
     );
@@ -1204,7 +1618,7 @@ class MonopolyEngine {
     if (card.action === 'pay_pot') return `-${card.amount} TKN`;
     if (card.action === 'jail') return 'MASUK DEBUG ROOM';
     if (card.action === 'jail_free') return 'KARTU BEBAS BUG';
-    if (card.action === 'move_to') return `PINDAH KE ${TILES[card.target]?.shortName || 'PETAK'}`;
+    if (card.action === 'move_to') return `PINDAH KE ${this.tiles[card.target]?.shortName || 'PETAK'}`;
     if (card.action === 'move_rel') return `${card.steps > 0 ? `MAJU ${card.steps}` : `MUNDUR ${Math.abs(card.steps)}`} LANGKAH`;
     if (card.action === 'pay_each') return `-${card.amount} TKN / PEMAIN`;
     if (card.action === 'collect_each') return `+${card.amount} TKN / PEMAIN`;
@@ -1229,6 +1643,7 @@ class MonopolyEngine {
     if (!card) {
       card = deck.pop();
     }
+    card = { ...card, text: card.text.replace('+200 Token', `+${this.getGoBonus()} Token`) };
     const deckLabel = isRuntime ? 'RUNTIME EVENT' : 'BENGKOD EVENT';
     const deckSubtitle = isRuntime ? 'KARTU KESEMPATAN' : 'KARTU DANA UMUM';
     const accent = isRuntime ? '#F59E0B' : '#38BDF8';
@@ -1301,7 +1716,7 @@ class MonopolyEngine {
     } else if (card.action === 'repairs') {
       let containers = 0;
       let dataCenters = 0;
-      for (const tile of TILES) {
+      for (const tile of this.tiles) {
         const prop = this.state.properties[tile.id];
         if (prop && prop.ownerId === player.id) {
           if (prop.level === 5) dataCenters += 1;
@@ -1321,29 +1736,30 @@ class MonopolyEngine {
     const check = this.assertCurrentTurn(playerId, ['buy_decision']);
     if (!check.ok) return check;
     const player = check.player;
-    const tile = TILES[player.position];
+    const tile = this.tiles[player.position];
     const prop = this.state.properties[tile.id];
 
     if (!prop || prop.ownerId) {
       return { ok: false, error: 'Properti ini tidak bisa dibeli.' };
     }
-    if (player.tokens < tile.price) {
+    const price = this.getBuyPrice(player, tile);
+    if (player.tokens < price) {
       return { ok: false, error: 'Token tidak cukup.' };
     }
 
-    this.changeTokens(player, -tile.price, `Beli aset ${tile.name}`);
+    this.changeTokens(player, -price, `Beli aset ${tile.name}`);
     prop.ownerId = player.id;
     prop.level = 0;
     prop.mortgaged = false;
     this.state.boughtTileThisTurn = tile.id;
-    this.state.phase = 'can_end_turn';
+    this.endBuyPhase();
 
-    this.addLog(`${player.avatar} ${player.name} membeli ${tile.name} seharga ${tile.price} TKN!`, 'buy');
+    this.addLog(`${player.avatar} ${player.name} membeli ${tile.name} seharga ${price} TKN!`, 'buy');
     this.setEvent(
       'buy',
       'AKUISISI BERHASIL!',
       `${player.avatar} ${player.name} memiliki ${tile.name}`,
-      `Investasi -${tile.price} TKN`,
+      `Investasi -${price} TKN`,
       COLOR_GROUPS[tile.group]?.color || '#22C55E',
       { playerId: player.id, tileId: tile.id }
     );
@@ -1356,8 +1772,8 @@ class MonopolyEngine {
     const check = this.assertCurrentTurn(playerId, ['buy_decision']);
     if (!check.ok) return check;
     const player = check.player;
-    const tile = TILES[player.position];
-    this.state.phase = 'can_end_turn';
+    const tile = this.tiles[player.position];
+    this.endBuyPhase();
     this.addLog(`${player.avatar} ${player.name} melewati pembelian ${tile.name}.`, 'info');
     this.emitState();
     this.maybeRunBot();
@@ -1365,10 +1781,10 @@ class MonopolyEngine {
   }
 
   // --- MANAJEMEN ASET (UPGRADE / SELL / MORTGAGE) ---
-  canUpgradeProperty(playerId, tileId) {
+  canUpgradeProperty(playerId, tileId, { remote = false } = {}) {
     const player = this.getPlayer(playerId);
     const curr = this.getCurrentPlayer();
-    const tile = TILES[tileId];
+    const tile = this.tiles[tileId];
     const prop = this.state.properties[tileId];
     if (!player || player.bankrupt || !tile || tile.type !== 'property' || !prop || prop.ownerId !== playerId) {
       return { ok: false, error: 'Aset ini bukan milik kamu atau tidak bisa di-upgrade.' };
@@ -1376,7 +1792,7 @@ class MonopolyEngine {
     if (!curr || curr.id !== playerId) {
       return { ok: false, error: 'Upgrade Container hanya bisa dilakukan saat giliran kamu.' };
     }
-    if (this.state.phase !== 'can_end_turn') {
+    if (!remote && this.state.phase !== 'can_end_turn') {
       return { ok: false, error: 'Lempar dadu dulu — upgrade hanya bisa dilakukan setelah mendarat di petak ini pada giliranmu.' };
     }
     if (prop.mortgaged) {
@@ -1386,26 +1802,30 @@ class MonopolyEngine {
       return { ok: false, error: 'Sudah mencapai level maksimal (Data Center).' };
     }
     const standingHere = player.position === tileId;
-    if (!standingHere) {
+    if (!remote && !standingHere) {
       return {
         ok: false,
         error: `Kamu harus menginjak petak ${tile.name} untuk membangun Container di sini.`
       };
     }
-    if (this.state.boughtTileThisTurn === tileId) {
+    if (!remote && this.state.boughtTileThisTurn === tileId) {
       return {
         ok: false,
         error: 'Tanah baru dibeli giliran ini. Container baru bisa dibangun di putaran selanjutnya saat mendarat di sini lagi.'
       };
     }
-    if (this.state.upgradedTileThisTurn === tileId) {
+    if (!remote && this.state.upgradedTileThisTurn === tileId) {
       return {
         ok: false,
-        error: 'Sudah upgrade 1 tingkat di giliran ini. Untuk upgrade lagi, injak kembali petak ini di putaran selanjutnya.'
+        error: 'Jatah upgrade giliran ini habis. Untuk upgrade lagi, injak kembali petak ini di putaran selanjutnya.'
       };
     }
-    if (player.tokens < tile.buildCost) {
-      return { ok: false, error: `Token tidak cukup (butuh ${tile.buildCost} TKN).` };
+    if (player.deadline) {
+      return { ok: false, error: 'Kamu kena Deadline: tidak bisa membangun di giliran ini.' };
+    }
+    const cost = this.getBuildCost(player, tile);
+    if (player.tokens < cost) {
+      return { ok: false, error: `Token tidak cukup (butuh ${cost} TKN).` };
     }
     return { ok: true, player, tile, prop };
   }
@@ -1417,12 +1837,16 @@ class MonopolyEngine {
     if (!check.ok) return { ok: false, error: check.error };
     const { player, tile, prop } = check;
 
-    this.changeTokens(player, -tile.buildCost, `Upgrade ${tile.name} → ${prop.level === 4 ? 'Data Center' : `Container #${prop.level + 1}`}`);
+    const buildCost = this.getBuildCost(player, tile);
+    this.changeTokens(player, -buildCost, `Upgrade ${tile.name} → ${prop.level === 4 ? 'Data Center' : `Container #${prop.level + 1}`}`);
     prop.level += 1;
-    this.state.upgradedTileThisTurn = tile.id;
+    this.state.upgradeCountThisTurn = (this.state.upgradeCountThisTurn || 0) + 1;
+    if (this.state.upgradeCountThisTurn >= this.getRules().upgradesPerTurn) {
+      this.state.upgradedTileThisTurn = tile.id;
+    }
 
     const label = prop.level === 5 ? 'Data Center' : `Container Lv.${prop.level}`;
-    this.addLog(`${player.name} membangun ${label} di ${tile.name} (-${tile.buildCost} TKN).`, 'buy');
+    this.addLog(`${player.name} membangun ${label} di ${tile.name} (-${buildCost} TKN).`, 'buy');
     this.setEvent(
       'upgrade',
       `UPGRADE ${label.toUpperCase()}`,
@@ -1440,7 +1864,7 @@ class MonopolyEngine {
     if (this.state.paused) return { ok: false, error: 'Permainan sedang di-PAUSE oleh Host.' };
     const player = this.getPlayer(playerId);
     const curr = this.getCurrentPlayer();
-    const tile = TILES[tileId];
+    const tile = this.tiles[tileId];
     const prop = this.state.properties[tileId];
 
     if (!player || player.bankrupt || !tile || !prop || prop.ownerId !== playerId) {
@@ -1467,7 +1891,7 @@ class MonopolyEngine {
     if (this.state.paused) return { ok: false, error: 'Permainan sedang di-PAUSE oleh Host.' };
     const player = this.getPlayer(playerId);
     const curr = this.getCurrentPlayer();
-    const tile = TILES[tileId];
+    const tile = this.tiles[tileId];
     const prop = this.state.properties[tileId];
 
     if (!player || player.bankrupt || !tile || !prop || prop.ownerId !== playerId) {
@@ -1481,6 +1905,9 @@ class MonopolyEngine {
     }
 
     if (!prop.mortgaged) {
+      if (this.getRules().noMortgage) {
+        return { ok: false, error: 'Efek Legacy Code: properti tidak bisa digadaikan.' };
+      }
       if (prop.level > 0) {
         return { ok: false, error: 'Jual semua Container/Data Center dulu sebelum menggadaikan.' };
       }
@@ -1669,6 +2096,7 @@ class MonopolyEngine {
   // --- AKHIR GILIRAN & KEBANGKRUTAN ---
   checkPlayerSolidity(player) {
     if (player.tokens < 0 && this.getLiquidationCapacity(player.id) < 0) {
+      if (this.tryBackupRestore(player)) return;
       const wasCurrent = this.getCurrentPlayer()?.id === player.id;
       this.bankruptPlayer(player);
       if (wasCurrent && this.state.status === 'playing') {
@@ -1680,6 +2108,11 @@ class MonopolyEngine {
   declareBankruptcy(playerId) {
     const check = this.assertCurrentTurn(playerId);
     if (!check.ok) return check;
+    if (this.tryBackupRestore(check.player)) {
+      this.emitState();
+      this.maybeRunBot();
+      return { ok: true, restored: true };
+    }
     this.bankruptPlayer(check.player, 'bankrupt');
     if (this.state.status === 'playing') {
       this.advanceTurn();
@@ -1725,16 +2158,22 @@ class MonopolyEngine {
     if (player.bankrupt) return;
     const isSurrender = reason === 'surrender';
     player.bankrupt = true;
+    Object.assign(player, freshCardState());
+    player.cardOffers = [];
+    for (const other of this.state.players) {
+      if (other.vendorLockBy === player.id) other.vendorLockBy = null;
+    }
     player.surrendered = isSurrender;
     player.tokens = 0;
 
     // Lepaskan semua properti ke bank
-    for (const tile of TILES) {
+    for (const tile of this.tiles) {
       const prop = this.state.properties[tile.id];
       if (prop && prop.ownerId === player.id) {
         prop.ownerId = null;
         prop.level = 0;
         prop.mortgaged = false;
+        prop.overclocked = false;
       }
     }
 
@@ -1783,6 +2222,10 @@ class MonopolyEngine {
       };
     }
 
+    if (this.state.settings.enableCards && player.cardOffers.length > 0) {
+      return { ok: false, error: 'Pilih dulu kartu barumu di tab Kartu.' };
+    }
+
     if (this.state.canRollAgain && !player.inJail && !player.bankrupt) {
       this.state.canRollAgain = false;
       this.state.phase = 'waiting_roll';
@@ -1801,6 +2244,8 @@ class MonopolyEngine {
   advanceTurn() {
     const n = this.state.players.length;
     if (n === 0) return;
+    const outgoing = this.getCurrentPlayer();
+    if (outgoing) outgoing.deadline = false;
 
     let nextIdx = this.state.turnIndex;
     for (let i = 0; i < n; i++) {
@@ -1814,10 +2259,14 @@ class MonopolyEngine {
     this.state.canRollAgain = false;
     this.state.boughtTileThisTurn = null;
     this.state.upgradedTileThisTurn = null;
+    this.state.upgradeCountThisTurn = 0;
+    this.state.turnFlags = freshTurnFlags();
 
     const nextPlayer = this.getCurrentPlayer();
     if (nextPlayer) {
+      nextPlayer.rentMult = 1;
       this.state.phase = nextPlayer.inJail ? 'in_jail_choice' : 'waiting_roll';
+      this.startTurnEffects(nextPlayer);
     }
   }
 
@@ -1864,11 +2313,13 @@ class MonopolyEngine {
     const curr = this.getCurrentPlayer();
     if (!curr || !curr.isBot || curr.bankrupt) return;
 
+    // Saat awal game, tunggu juga animasi Wheel of Fate
+    const wheelMs = this.state.turnOrderReveal?.wheel?.length ? 7000 : 0;
     // Beri jeda lebih lama jika baru dapat kartu atau baru melangkah agar animasi 3D di TV sempat dinikmati
     let delay = 1300;
     const now = Date.now();
-    if (this.state.turnOrderReveal && now - this.state.turnOrderReveal.timestamp < 5500) {
-      delay = 6400;
+    if (this.state.turnOrderReveal && now - this.state.turnOrderReveal.timestamp < 5500 + wheelMs) {
+      delay = 6400 + wheelMs;
     } else if (this.state.lastCardEvent && now - this.state.lastCardEvent.timestamp < 1500) {
       delay = 5400;
     } else if (this.state.lastMove && now - this.state.lastMove.timestamp < 1000) {
@@ -1885,10 +2336,16 @@ class MonopolyEngine {
     const curr = this.getCurrentPlayer();
     if (!curr || curr.id !== bot.id || bot.bankrupt) return;
 
+    const botPlan = planBotCard(this, bot);
+    if (botPlan) {
+      const used = this.useDeployCard(bot.id, { uid: botPlan.card.uid, ...botPlan.payload });
+      if (used.ok) return;
+    }
+
     if (this.state.phase === 'in_jail_choice') {
       if (bot.jailFreeCards > 0) {
         this.useJailFreeCard(bot.id);
-      } else if (bot.tokens >= 600) {
+      } else if (bot.tokens >= this.getRules().jailFine * 2) {
         this.payJailFine(bot.id);
       } else {
         this.rollDice(bot.id);
@@ -1902,9 +2359,10 @@ class MonopolyEngine {
     }
 
     if (this.state.phase === 'buy_decision') {
-      const tile = TILES[bot.position];
+      const tile = this.tiles[bot.position];
       // Bot beli jika masih punya sisa buffer minimal 100 Token
-      if (bot.tokens >= tile.price + 100 || (bot.tokens >= tile.price && Math.random() > 0.35)) {
+      const botPrice = this.getBuyPrice(bot, tile);
+      if (bot.tokens >= botPrice + 100 || (bot.tokens >= botPrice && Math.random() > 0.35)) {
         this.buyProperty(bot.id);
       } else {
         this.skipProperty(bot.id);
@@ -1915,20 +2373,20 @@ class MonopolyEngine {
     if (this.state.phase === 'can_end_turn') {
       // Jika saldo minus, coba likuidasi aset dulu
       if (bot.tokens < 0) {
-        const raised = this.botLiquidate(bot);
-        if (!raised && bot.tokens < 0) {
+        this.botLiquidate(bot);
+        if (bot.tokens < 0) {
           this.declareBankruptcy(bot.id);
           return;
         }
       }
 
       // Bot bangun Container jika mendarat kembali di tanah sendiri (bukan baru beli) dan saldo cukup
-      const currTile = TILES[bot.position];
-      if (
+      const currTile = this.tiles[bot.position];
+      while (
         currTile &&
         currTile.type === 'property' &&
         this.canUpgradeProperty(bot.id, bot.position).ok &&
-        bot.tokens >= currTile.buildCost + 180
+        bot.tokens >= this.getBuildCost(bot, currTile) + 180
       ) {
         this.upgradeProperty(bot.id, bot.position);
       }
@@ -1938,22 +2396,18 @@ class MonopolyEngine {
   }
 
   botLiquidate(bot) {
-    let changed = false;
-    for (const tile of TILES) {
+    for (const tile of this.tiles) {
       if (bot.tokens >= 0) break;
       const prop = this.state.properties[tile.id];
       if (prop && prop.ownerId === bot.id) {
         while (prop.level > 0 && bot.tokens < 0) {
           this.downgradeProperty(bot.id, tile.id);
-          changed = true;
         }
         if (!prop.mortgaged && prop.level === 0 && bot.tokens < 0) {
           this.toggleMortgage(bot.id, tile.id);
-          changed = true;
         }
       }
     }
-    return changed;
   }
 }
 

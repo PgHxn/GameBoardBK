@@ -11,7 +11,7 @@
 </head>
 <body>
   <!-- FLOATING NOTIFICATION PILL (inspired by itaylayzer/Monopoly) -->
-  <div id="notify-stack" class="notify-stack"></div>
+  <div id="notify-stack" class="notify-stack" role="status" aria-live="polite"></div>
 
   <!-- ==================== LOBBY SCREEN (MATTE STUDIO DARK) ==================== -->
   <div id="lobby-screen" class="screen active">
@@ -60,7 +60,7 @@
                 type="url"
                 id="tunnel-url-input"
                 class="dub-text-input tunnel-input"
-                placeholder="https://nama-acak.trycloudflare.com"
+                placeholder="https://xxx.trycloudflare.com"
                 autocomplete="off"
                 spellcheck="false"
               />
@@ -210,14 +210,43 @@
                   <button type="button" class="preset-chip" data-token-preset="5000">5K</button>
                 </div>
               </div>
-              <label class="setting-toggle">
-                <span>Coffee Break Pot</span>
-                <input type="checkbox" id="set-coffee-pot" checked />
-              </label>
-              <label class="setting-toggle">
-                <span>Debug Quiz (Keluar Penjara)</span>
-                <input type="checkbox" id="set-enable-quiz" checked />
-              </label>
+              <div class="setting-ctrl">
+                <label for="set-fate-mode">Mode</label>
+                <select id="set-fate-mode">
+                  <option value="random" hidden disabled>Diacak saat mulai</option>
+                  <option value="" hidden disabled>Pilih efek</option>
+                </select>
+                <p class="mode-desc" id="fate-mode-desc"></p>
+              </div>
+              <div class="setting-ctrl">
+                <span>Aturan</span>
+                <button type="button" id="btn-custom-rules" class="custom-rules-btn" aria-haspopup="dialog">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+                  Custom
+                </button>
+              </div>
+              <dialog id="custom-rules-dialog" class="custom-rules-dialog" aria-labelledby="custom-rules-title">
+                <form method="dialog">
+                  <h3 id="custom-rules-title">Aturan Custom</h3>
+                  <label class="setting-toggle">
+                    <span>Coffee Break Pot</span>
+                    <input type="checkbox" id="set-coffee-pot" checked />
+                  </label>
+                  <label class="setting-toggle">
+                    <span>Wheel of Fate</span>
+                    <input type="checkbox" id="set-enable-fate" checked />
+                  </label>
+                  <label class="setting-toggle">
+                    <span>Kartu Deploy (Biru/Ungu/Emas)</span>
+                    <input type="checkbox" id="set-enable-cards" checked />
+                  </label>
+                  <label class="setting-toggle">
+                    <span>Debug Quiz (Keluar Penjara)</span>
+                    <input type="checkbox" id="set-enable-quiz" checked />
+                  </label>
+                  <button type="submit" class="studio-btn primary">Selesai</button>
+                </form>
+              </dialog>
             </div>
           </div>
 
@@ -237,25 +266,25 @@
       <nav class="side-nav">
         <aside class="icon-rail">
           <div class="rail-upper">
-            <button class="rail-btn" data-tab="0" data-selected="true" title="Pemain & Giliran">
+            <button class="rail-btn" data-tab="0" data-selected="true" title="Pemain & Giliran" aria-label="Pemain & Giliran">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             </button>
-            <button class="rail-btn" data-tab="1" data-selected="false" title="Daftar Properti">
+            <button class="rail-btn" data-tab="1" data-selected="false" title="Daftar Properti" aria-label="Daftar Properti">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01M9 13h.01M9 17h.01"/></svg>
             </button>
-            <button class="rail-btn" data-tab="2" data-selected="false" title="Riwayat & Log">
+            <button class="rail-btn" data-tab="2" data-selected="false" title="Riwayat & Log" aria-label="Riwayat & Log">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
             </button>
-            <button class="rail-btn" data-tab="3" data-selected="false" title="QR Join & Pengaturan">
+            <button class="rail-btn" data-tab="3" data-selected="false" title="QR Join & Pengaturan" aria-label="QR Join & Pengaturan">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 20h3"/></svg>
             </button>
           </div>
           <div class="rail-lower">
-            <button id="btn-pause-rail" class="rail-btn" data-selected="false" title="Pause & Simpan Game">
+            <button id="btn-pause-rail" class="rail-btn" data-selected="false" title="Pause & Simpan Game" aria-label="Pause & Simpan Game">
               <svg id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
               <svg id="icon-play" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
             </button>
-            <button id="btn-sound-game" class="rail-btn" data-selected="true" title="Toggle Suara">
+            <button id="btn-sound-game" class="rail-btn" data-selected="true" title="Toggle Suara" aria-label="Toggle Suara">
               <svg id="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
               <svg id="icon-sound-off" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
             </button>
@@ -280,6 +309,13 @@
               </div>
             </div>
 
+            <!-- Efek Wheel of Fate yang sedang aktif -->
+            <div class="fate-badge hidden" id="fate-badge">
+              <span class="fate-badge-kicker">MODE</span>
+              <strong id="fate-badge-name"></strong>
+              <span id="fate-badge-desc"></span>
+            </div>
+
             <!-- Daftar Pemain -->
             <div id="hud-players" class="players-list"></div>
 
@@ -300,7 +336,7 @@
           <div class="side-panel" data-panel="1">
             <div class="panel-header">
               <h2>Properti</h2>
-              <span class="panel-sub">Klik untuk lihat Sertifikat</span>
+              <span class="panel-sub">Klik = Sertifikat</span>
             </div>
             <div id="hud-properties-list" class="properties-nav-list"></div>
           </div>
@@ -433,7 +469,7 @@
   </div>
 
   <!-- OVERLAY KARTU 3D TERBUKA (DANA UMUM & KESEMPATAN - LANDSCAPE CETAK KLASIK) -->
-  <div id="card-reveal-overlay" class="card-reveal-overlay hidden">
+  <div id="card-reveal-overlay" role="dialog" aria-modal="true" aria-label="Kartu event" class="card-reveal-overlay hidden">
     <div class="card-reveal-backdrop"></div>
     <div class="card-3d-wrapper">
       <div class="card-reveal-player-bar" id="card-reveal-player-bar">
@@ -479,8 +515,23 @@
     </div>
   </div>
 
+  <!-- OVERLAY WHEEL OF FATE -->
+  <div id="fate-overlay" class="fate-overlay hidden" role="dialog" aria-modal="true" aria-label="Wheel of Fate">
+    <div class="card-reveal-backdrop"></div>
+    <div class="fate-shell">
+      <div class="order-badge">WHEEL OF FATE</div>
+      <div class="fate-wheel-box">
+        <div class="fate-pointer"></div>
+        <div class="fate-wheel" id="fate-wheel" aria-hidden="true"></div>
+      </div>
+      <h2 class="order-title" id="fate-title" aria-live="polite">Memutar roda...</h2>
+      <p class="order-sub" id="fate-desc">Efek ini berlaku untuk semua pemain.</p>
+      <button type="button" id="btn-close-fate" class="studio-btn secondary">Lewati <kbd>Space</kbd></button>
+    </div>
+  </div>
+
   <!-- OVERLAY UNDIAN KARTU ACAK (MENENTUKAN SIAPA MAIN DULUAN) -->
-  <div id="order-reveal-overlay" class="order-reveal-overlay hidden">
+  <div id="order-reveal-overlay" role="dialog" aria-modal="true" aria-label="Undian urutan bermain" class="order-reveal-overlay hidden">
     <div class="card-reveal-backdrop"></div>
     <div class="order-reveal-shell">
       <div class="order-badge">UNDIAN URUTAN BERMAIN</div>
@@ -492,7 +543,7 @@
   </div>
 
   <!-- OVERLAY PAUSE & SIMPAN GAME (JSON MULTI-SAVE) -->
-  <div id="pause-overlay" class="modal hidden">
+  <div id="pause-overlay" role="dialog" aria-modal="true" aria-label="Pause dan simpan game" class="modal hidden">
     <div class="pause-modal-card">
       <div class="pause-grid">
         <!-- Kolom Kiri: Kontrol Pause & Form Save -->
@@ -543,7 +594,7 @@
   </div>
 
   <!-- MODAL DAFTAR GAME TERSIMPAN (MULTI-SAVE JSON) -->
-  <div id="saves-modal" class="modal hidden">
+  <div id="saves-modal" role="dialog" aria-modal="true" aria-label="Game tersimpan" class="modal hidden">
     <div class="saves-modal-card">
       <div class="saves-modal-head">
         <div>
@@ -557,7 +608,7 @@
   </div>
 
   <!-- MODAL VICTORY / RANKING AKHIR -->
-  <div id="victory-modal" class="modal hidden">
+  <div id="victory-modal" role="dialog" aria-modal="true" aria-label="Hasil permainan" class="modal hidden">
     <div class="victory-paper">
       <div class="victory-ribbon">PERMAINAN SELESAI</div>
       <h2 id="victory-winner-text">Pemenang Monopoli Bengkod</h2>
@@ -567,6 +618,8 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/deploy-cards.js"></script>
+  <script src="/js/fate-effects.js"></script>
   <script src="/js/board.js"></script>
 </body>
 </html>

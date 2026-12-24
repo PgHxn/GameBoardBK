@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Draf Kartu — Monopoli Bengkod</title>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { font-family: Inter, system-ui, sans-serif; background: #f4f2ec; color: #171717; padding: 24px; line-height: 1.5; }
+h1 { font-size: 22px; }
+h2 { font-size: 16px; margin: 24px 0 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.card { display: flex; flex-direction: column; gap: 10px; min-height: 230px; padding: 12px; background: #fff; border: 3px solid var(--tier); border-radius: 16px; }
+.top { display: flex; align-items: center; gap: 6px; margin: -12px -12px 0; padding: 8px 12px; background: var(--tier); color: #fff; border-radius: 12px 12px 0 0; font-size: 12px; font-weight: 700; }
+.top svg { width: 16px; height: 16px; fill: currentColor; }
+h3 { font-size: 16px; line-height: 1.25; }
+p { font-size: 14px; color: #404040; flex: 1; }
+.when { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--tint); color: var(--tier); }
+.biru { --tier: #1d4ed8; --tint: #dbeafe; }
+.ungu { --tier: #6d28d9; --tint: #ede9fe; }
+.emas { --tier: #854d0e; --tint: #fef3c7; }
+.emas .top { background: linear-gradient(100deg, #854d0e, #a16207, #854d0e); }
+</style>
+</head>
+<body>
+<h1>Kartu Deploy — 60 kartu</h1>
+<p>Sudah terhubung ke game (data asli di game/deployCards.js). Maksimal 3 kartu di tangan, 1 kartu per giliran, peluang dan bonus sama untuk semua pemain.</p>
+<h2>Biru · Umum · peluang 60%</h2>
+<div class="grid">
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Cashback API</h3>
+    <p>Dapat +100 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Crowdfunding</h3>
+    <p>Tiap lawan memberimu 25 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>DDoS Ringan</h3>
+    <p>1 lawan membayar 75 TKN ke Coffee Pot.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Price Bump</h3>
+    <p>Sewa propertimu +25% sampai giliranmu berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Sudo Step</h3>
+    <p>Total dadu +1.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Rollback Step</h3>
+    <p>Total dadu -1.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Kode Promo</h3>
+    <p>Beli properti diskon 15% giliran ini.</p>
+    <span class="when">Sebelum / saat beli</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Patch Cepat</h3>
+    <p>Sewa yang kamu bayar -25% giliran ini.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Retry</h3>
+    <p>Pajak giliran ini cuma setengah.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Hotfix Gratis</h3>
+    <p>Keluar Debug Room tanpa bayar.</p>
+    <span class="when">Di Debug Room</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Spam Mail</h3>
+    <p>1 lawan bayar 50 TKN ke kamu.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Bandwidth Fee</h3>
+    <p>Semua lawan bayar 30 TKN ke Coffee Pot.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Coffee Sip</h3>
+    <p>Ambil setengah isi Coffee Pot.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Debug Log</h3>
+    <p>Dapat 20 TKN per properti milikmu.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Ping Balik</h3>
+    <p>Mundur 1 petak dan kena efek petak itu.</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Fast Forward</h3>
+    <p>Maju 2 petak tanpa dadu, lalu tetap boleh roll.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Overclock</h3>
+    <p>Sewa 1 propertimu +50% sampai giliranmu berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Lag Spike</h3>
+    <p>Total dadu 1 lawan -2 di giliran berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Bug Report</h3>
+    <p>1 lawan bayar 25 TKN per Container miliknya (maks 100).</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card biru">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>Biru</div>
+    <h3>Gacha Token</h3>
+    <p>Dapat acak 0 sampai 200 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+</div>
+<h2>Ungu · Langka · peluang 30%</h2>
+<div class="grid">
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Surge Pricing</h3>
+    <p>Sewa propertimu x1,5 sampai giliranmu berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Memory Leak</h3>
+    <p>1 lawan membayar 200 TKN ke Coffee Pot.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Force Quit</h3>
+    <p>1 lawan cuma lempar 1 dadu di gilirannya berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Server Down</h3>
+    <p>1 properti lawan tidak menarik sewa selama 1 putaran.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Cache Hit</h3>
+    <p>Sewa yang kamu bayar -50% giliran ini (diskon maks 250 TKN).</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Safe Mode</h3>
+    <p>Lempar 1 dadu saja giliran ini.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>CI/CD</h3>
+    <p>Bangun Container diskon 50% giliran ini.</p>
+    <span class="when">Sebelum bangun</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Refactor</h3>
+    <p>Jual 1 Container milikmu dengan harga penuh.</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Venture Funding</h3>
+    <p>Dapat +200 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Pull Request</h3>
+    <p>Tiap lawan memberimu 50 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Phishing</h3>
+    <p>Curi 100 TKN dari 1 lawan.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Data Leak</h3>
+    <p>Buang kartu terbaik 1 lawan, dan kamu dapat 100 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Downgrade Paksa</h3>
+    <p>Turunkan 1 Container milik lawan. Dia dapat refund setengah.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Ping of Death</h3>
+    <p>1 lawan masuk Debug Room.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Admin Override</h3>
+    <p>Pindah ke petak mana pun. Lewat DEPLOY tetap dapat bonus.</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Audit Pajak</h3>
+    <p>1 lawan bayar 15 TKN per properti miliknya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Deadline</h3>
+    <p>1 lawan tidak bisa beli atau bangun di giliran berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Double Commit</h3>
+    <p>Sewa berikutnya yang kamu terima x2 (sekali pakai).</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Card Sniffer</h3>
+    <p>Curi 1 kartu acak dari tangan lawan.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card ungu">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l10 10-10 10L2 12z"/></svg>Ungu</div>
+    <h3>Flash Loan</h3>
+    <p>Dapat +300 TKN, bayar 360 TKN setelah 3 giliranmu.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+</div>
+<h2>Emas · Epik · peluang 10%</h2>
+<div class="grid">
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Root Access</h3>
+    <p>Sewa propertimu x2 sampai giliranmu berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Zero Day</h3>
+    <p>1 lawan kehilangan 25% saldo (maks 500 TKN) ke Coffee Pot.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Load Balancer</h3>
+    <p>Geser 1 lawan maju 1-3 petak. Dia kena efek petak itu.</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Hostile Takeover</h3>
+    <p>Beli paksa 1 properti lawan tanpa Container, harga 2x.</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Cherry Pick</h3>
+    <p>Pilih angka salah satu dadu.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Remote Deploy</h3>
+    <p>Upgrade 1 propertimu tanpa harus menginjaknya.</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Firewall</h3>
+    <p>Sewa giliran ini gratis.</p>
+    <span class="when">Sebelum roll</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Backup Restore</h3>
+    <p>Otomatis aktif saat akan bangkrut: saldo jadi 200 TKN.</p>
+    <span class="when">Otomatis</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Unicorn Round</h3>
+    <p>Dapat +350 TKN.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Git Revert</h3>
+    <p>Kembalikan sewa/pajak terakhir yang kamu bayar (maks 500 TKN).</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>SQL Injection</h3>
+    <p>Curi 20% saldo 1 lawan (maks 400 TKN).</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>DDoS Massal</h3>
+    <p>Semua lawan bayar 150 TKN ke Coffee Pot.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Wipe Server</h3>
+    <p>Hapus semua Container di 1 properti lawan.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Swap Repo</h3>
+    <p>Tukar 1 propertimu dengan 1 properti lawan (tanpa Container, tidak digadai).</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Swap Port</h3>
+    <p>Tukar posisi dengan 1 lawan. Kamu kena efek petaknya sekarang, dia kena efek petak barunya sebelum roll (jebakan).</p>
+    <span class="when">Sebelum / sesudah roll</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Vendor Lock</h3>
+    <p>1 lawan bayar sewa x1,5 sampai giliranmu berikutnya.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Free Tier</h3>
+    <p>Beli 1 properti kosong mana pun dengan harga 50%.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Auto Scaling</h3>
+    <p>+1 Container gratis di 2 propertimu.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>Kill Process</h3>
+    <p>Buang semua kartu 1 lawan.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+  <article class="card emas">
+    <div class="top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>Emas</div>
+    <h3>All In</h3>
+    <p>Peluang 50%: saldo jadi x2. Peluang 50%: saldo jadi setengah.</p>
+    <span class="when">Kapan saja</span>
+  </article>
+</div>
+</body>
+</html>

@@ -54,6 +54,23 @@
   const assetsList = document.getElementById('assets-list');
   const navAssetsCount = document.getElementById('nav-assets-count');
 
+  // Kartu Deploy
+  const DC = window.DEPLOY_CARDS || { defs: [], tiers: {}, maxHand: 3 };
+  const DEF = new Map(DC.defs.map(d => [d.id, d]));
+  const cardsCount = document.getElementById('cards-count');
+  const cardsStatus = document.getElementById('cards-status');
+  const cardsList = document.getElementById('cards-list');
+  const navCardsCount = document.getElementById('nav-cards-count');
+  const cardModal = document.getElementById('card-modal');
+  const cardModalBadge = document.getElementById('card-modal-badge');
+  const cardModalTitle = document.getElementById('card-modal-title');
+  const cardModalDesc = document.getElementById('card-modal-desc');
+  const cardModalOptions = document.getElementById('card-modal-options');
+  const btnCardCancel = document.getElementById('btn-card-cancel');
+  let lastOfferUid = null;
+  const cardsNext = document.getElementById('cards-next');
+  const cardsOffer = document.getElementById('cards-offer');
+
   // Confirmation modal elements
   const confirmModal = document.getElementById('confirm-modal');
   const confirmBadge = document.getElementById('confirm-badge');
@@ -180,6 +197,8 @@
     setTimeout(() => { actionInFlight = false; }, 1200);
   }
 
+  const COLOR_NAMES = ['Merah', 'Biru', 'Hijau', 'Oranye', 'Magenta', 'Ungu'];
+
   function buildPickers() {
     avatarPicker.innerHTML = AVATARS.map(
       av => `<button type="button" class="avatar-opt ${av === selectedAvatar ? 'selected' : ''}" data-av="${av}">${av}</button>`
@@ -192,12 +211,15 @@
     });
 
     colorPicker.innerHTML = COLORS.map(
-      c => `<button type="button" class="color-opt ${c === selectedColor ? 'selected' : ''}" data-c="${c}" style="background:${c}"></button>`
+      (c, i) => `<button type="button" class="color-opt ${c === selectedColor ? 'selected' : ''}" data-c="${c}" style="background:${c}" aria-label="Warna ${COLOR_NAMES[i]}" aria-pressed="${c === selectedColor}"></button>`
     ).join('');
     colorPicker.querySelectorAll('.color-opt').forEach(btn => {
       btn.addEventListener('click', () => {
         selectedColor = btn.dataset.c;
-        colorPicker.querySelectorAll('.color-opt').forEach(b => b.classList.toggle('selected', b === btn));
+        colorPicker.querySelectorAll('.color-opt').forEach(b => {
+          b.classList.toggle('selected', b === btn);
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
       });
     });
   }
@@ -328,6 +350,7 @@
     renderPlayTab(state, me);
     renderBankTab(me);
     renderAssetsTab(state, me);
+    renderCardsTab(state, me);
   }
 
   function renderWallet(state, me) {
@@ -367,6 +390,14 @@
     const ownedCount = Object.values(state.properties).filter(pr => pr.ownerId === me.id).length;
     const extras = [`<span class="extra-pill">${ownedCount} ASET</span>`];
     if (me.jailFreeCards > 0) extras.push(`<span class="extra-pill">SHIELD ×${me.jailFreeCards}</span>`);
+    if ((me.cards || []).length > 0) extras.push(`<span class="extra-pill">KARTU ×${me.cards.length}</span>`);
+    if (me.doubleRent) extras.push('<span class="extra-pill">DOUBLE COMMIT</span>');
+    if (me.deadline) extras.push('<span class="extra-pill warn">DEADLINE</span>');
+    if (me.diceDebuff) extras.push(`<span class="extra-pill warn">DADU ${me.diceDebuff}</span>`);
+    if (me.vendorLockBy) extras.push('<span class="extra-pill warn">VENDOR LOCK</span>');
+    if (me.pendingLanding) extras.push('<span class="extra-pill warn">JEBAKAN</span>');
+    for (const loan of me.loans || []) extras.push(`<span class="extra-pill warn">UTANG ${loan.amount} (${loan.turnsLeft} giliran)</span>`);
+    if (me.rentMult > 1) extras.push(`<span class="extra-pill">SEWA ×${me.rentMult}</span>`);
     if (me.inJail && !me.bankrupt) extras.push(`<span class="extra-pill warn">DEBUG ROOM</span>`);
     meExtras.innerHTML = extras.join('');
 
@@ -410,7 +441,7 @@
           </div>
           <ul class="paper-deed-rows">
             <li><span>Harga Beli</span><span>${tile.price} TKN</span></li>
-            <li><span>Sewa 1 / 2 / 3 / 4 Server</span><span>25 / 50 / 100 / 200 TKN</span></li>
+            <li><span>Sewa 1 / 2 / 3 / 4 Server</span><span>${tile.rent.join(' / ')} TKN</span></li>
           </ul>
         </div>
       `;
@@ -453,6 +484,14 @@
     const isMyTurn = state.status === 'playing' && curr && curr.id === me.id && !me.bankrupt;
 
     currentTurnLabel.textContent = curr ? curr.name : '-';
+
+    const fateCard = document.getElementById('fate-card');
+    fateCard.classList.toggle('hidden', !state.fate);
+    if (state.fate) {
+      fateCard.style.borderLeftColor = state.fate.accent;
+      document.getElementById('fate-card-title').textContent = `Mode: ${state.fate.name}`;
+      document.getElementById('fate-card-desc').textContent = state.fate.desc;
+    }
     actionZone.classList.toggle('my-turn-zone', isMyTurn);
 
     if (state.status === 'finished') {
@@ -478,6 +517,7 @@
       `;
     } else {
       renderMyTurnActions(state, me);
+      appendCardShortcut(state, me);
     }
 
     const tile = state.tiles[me.position];
@@ -546,7 +586,7 @@
         <div class="action-title">Terjebak di Debug Room</div>
         <div class="action-sub">${
           quizLeft === 0 && state.settings.enableQuiz
-            ? `Kesempatan Debug Quiz sudah habis (3/3). <strong>Wajib Roll Dadu</strong> (percobaan roll ${me.jailTurns + 1}/3) atau bayar Hotfix 300 TKN.`
+            ? `Kesempatan Debug Quiz sudah habis (3/3). <strong>Wajib Roll Dadu</strong> (percobaan roll ${me.jailTurns + 1}/3) atau bayar Hotfix ${state.rules.jailFine} TKN.`
             : `Percobaan roll dadu ke-${me.jailTurns + 1} dari 3. Pilih cara keluar:`
         }</div>
         <button id="btn-jail-roll" class="btn btn-primary btn-block btn-lg">Roll Cari Dadu Kembar</button>
@@ -558,7 +598,7 @@
             : ''
         }
         <div class="action-grid-2">
-          <button id="btn-jail-pay" class="btn btn-warn" ${me.tokens < 300 ? 'disabled' : ''}>Hotfix (300 TKN)</button>
+          <button id="btn-jail-pay" class="btn btn-warn" ${me.tokens < state.rules.jailFine ? 'disabled' : ''}>Hotfix (${state.rules.jailFine} TKN)</button>
           <button id="btn-jail-card" class="btn btn-secondary" ${me.jailFreeCards <= 0 ? 'disabled' : ''}>Shield (${me.jailFreeCards})</button>
         </div>
       `;
@@ -570,8 +610,8 @@
           badge: 'KONFIRMASI HOTFIX',
           title: 'Bayar Hotfix Keluar Debug Room?',
           desc: 'Kamu akan langsung bebas dari Debug Room dan bisa melempar dadu pada giliran ini.',
-          highlight: 'Biaya Hotfix: -300 TKN',
-          okLabel: 'Ya, Bayar 300 TKN',
+          highlight: `Biaya Hotfix: -${state.rules.jailFine} TKN`,
+          okLabel: `Ya, Bayar ${state.rules.jailFine} TKN`,
           okClass: 'btn-warn',
           onConfirm: () =>
             emitAction('player:pay_jail_fine', {}, () => showToast('Hotfix berhasil! Silakan roll dadu.', 'success'))
@@ -587,7 +627,7 @@
       const q = state.activeQuiz;
       actionZone.innerHTML = `
         <div class="action-title">Debug Quiz (${q.attemptNumber || 1}/${q.maxAttempts || 3})</div>
-        <div class="action-sub">Jawab dalam 10 detik. Waktu habis dianggap salah dan kesempatan berkurang 1.</div>
+        <div class="action-sub">Jawab dalam ${state.rules.quizTimeMs / 1000} detik. Waktu habis dianggap salah dan kesempatan berkurang 1.</div>
         <div class="quiz-timer" id="quiz-timer"><div class="quiz-timer-track"><div class="quiz-timer-bar" id="quiz-timer-bar"></div></div><span class="quiz-timer-text" id="quiz-timer-text"></span></div>
         <div class="quiz-question">${escapeHtml(q.question)}</div>
         <div class="quiz-options">
@@ -619,10 +659,13 @@
 
     if (phase === 'buy_decision') {
       const tile = state.tiles[me.position];
+      const buyDisc = state.turnFlags?.buyDiscountPct || 0;
+      const buyPrice = buyDisc > 0 ? Math.ceil(tile.price * (1 - buyDisc / 100)) : tile.price;
       actionZone.innerHTML = `
         ${renderPaperDeed(state, tile)}
+        ${buyDisc > 0 ? `<div class="action-sub">Kode Promo aktif: diskon ${buyDisc}% (harga normal ${tile.price} TKN).</div>` : ''}
         <div class="action-grid-2">
-          <button id="btn-buy" class="btn btn-success btn-lg">BELI (${tile.price} TKN)</button>
+          <button id="btn-buy" class="btn btn-success btn-lg">BELI (${buyPrice} TKN)</button>
           <button id="btn-skip" class="btn btn-ghost btn-lg">Lewati</button>
         </div>
       `;
@@ -652,7 +695,7 @@
               <div class="upgrade-inline-body">
                 <div class="upgrade-inline-head">
                   <span class="upgrade-inline-name">${escapeHtml(tile.name)}</span>
-                  <span class="upgrade-inline-lvl" style="background:#dcfce7;color:#16a34a">BARU DIBELI</span>
+                  <span class="upgrade-inline-lvl" style="background:#dcfce7;color:#15803d">BARU DIBELI</span>
                 </div>
                 <div class="upgrade-inline-rent">Tanah berhasil diakuisisi! Kamu bisa mulai membangun <strong>Container</strong> di putaran berikutnya saat menginjak petak ini lagi.</div>
               </div>
@@ -666,9 +709,9 @@
               <div class="upgrade-inline-body">
                 <div class="upgrade-inline-head">
                   <span class="upgrade-inline-name">${escapeHtml(tile.name)}</span>
-                  <span class="upgrade-inline-lvl" style="background:#dcfce7;color:#16a34a">${builtLabel}</span>
+                  <span class="upgrade-inline-lvl" style="background:#dcfce7;color:#15803d">${builtLabel}</span>
                 </div>
-                <div class="upgrade-inline-rent">Upgrade 1 tingkat selesai (sewa sekarang <strong>${tile.rent[prop.level]} TKN</strong>). Upgrade berikutnya tersedia saat menginjak petak ini lagi di putaran selanjutnya.</div>
+                <div class="upgrade-inline-rent">Jatah upgrade giliran ini habis (sewa sekarang <strong>${tile.rent[prop.level]} TKN</strong>). Upgrade berikutnya tersedia saat menginjak petak ini lagi di putaran selanjutnya.</div>
               </div>
             </div>
           `;
@@ -680,7 +723,7 @@
               <div class="upgrade-inline-body">
                 <div class="upgrade-inline-head">
                   <span class="upgrade-inline-name">${escapeHtml(tile.name)}</span>
-                  <span class="upgrade-inline-lvl" style="background:#fee2e2;color:#dc2626">DIGADAI</span>
+                  <span class="upgrade-inline-lvl" style="background:#fee2e2;color:#b91c1c">DIGADAI</span>
                 </div>
                 <div class="upgrade-inline-rent">Tebus gadai dulu agar bisa bangun Container dan menerima sewa lagi.</div>
                 <button id="btn-inline-redeem" class="btn btn-success btn-block" ${me.tokens < redeemCost ? 'disabled' : ''}>Tebus Gadai (-${redeemCost} TKN)</button>
@@ -691,7 +734,9 @@
           const nextName = prop.level === 4 ? 'Data Center' : `Container Lv.${prop.level + 1}`;
           const currRent = prop.level === 0 ? tile.rent[0] : tile.rent[prop.level];
           const nextRent = tile.rent[prop.level + 1];
-          const affordable = me.tokens >= tile.buildCost;
+          const buildDisc = state.turnFlags?.buildDiscountPct || 0;
+          const buildCost = buildDisc > 0 ? Math.ceil(tile.buildCost * (1 - buildDisc / 100)) : tile.buildCost;
+          const affordable = me.tokens >= buildCost;
           ownUpgradeHtml = `
             <div class="upgrade-inline-box">
               <div class="upgrade-inline-band" style="background:${groupColor}"></div>
@@ -702,7 +747,7 @@
                 </div>
                 <div class="upgrade-inline-rent">Mendarat di tanah sendiri! Upgrade ke <strong>${nextName}</strong> — sewa naik dari ${currRent} ke <strong>${nextRent} TKN</strong>.</div>
                 <button id="btn-inline-upgrade" class="btn btn-primary btn-block" ${affordable ? '' : 'disabled'}>
-                  ${affordable ? `+ Bangun ${nextName} (${tile.buildCost} TKN)` : `Token tidak cukup (butuh ${tile.buildCost} TKN)`}
+                  ${affordable ? `+ Bangun ${nextName} (${buildCost} TKN${buildDisc > 0 ? `, diskon ${buildDisc}%` : ''})` : `Token tidak cukup (butuh ${buildCost} TKN)`}
                 </button>
               </div>
             </div>
@@ -714,7 +759,7 @@
               <div class="upgrade-inline-body">
                 <div class="upgrade-inline-head">
                   <span class="upgrade-inline-name">${escapeHtml(tile.name)}</span>
-                  <span class="upgrade-inline-lvl" style="background:#dcfce7;color:#16a34a">DATA CENTER (MAKS)</span>
+                  <span class="upgrade-inline-lvl" style="background:#dcfce7;color:#15803d">DATA CENTER (MAKS)</span>
                 </div>
                 <div class="upgrade-inline-rent">Level maksimal! Sewa saat ini <strong>${tile.rent[5]} TKN</strong>.</div>
               </div>
@@ -725,14 +770,14 @@
 
       const hasSellableAsset = state.tiles.some(t => {
         const pr = state.properties[t.id];
-        return pr && pr.ownerId === me.id && (!pr.mortgaged || pr.level > 0);
+        return pr && pr.ownerId === me.id && (pr.level > 0 || (!pr.mortgaged && !state.rules.noMortgage));
       });
 
       actionZone.innerHTML = `
         <div class="action-title">${inDebt ? 'Saldo Token Minus' : (canAgain ? 'Dadu Kembar!' : 'Giliran Selesai')}</div>
         <div class="action-sub">${
           inDebt
-            ? `Saldo kamu <strong>${me.tokens} TKN</strong> (butuh +${Math.abs(me.tokens)} TKN untuk menutup minus). Jual upgrade atau gadai properti agar tetap bisa lanjut bermain.`
+            ? `Saldo kamu <strong>${me.tokens} TKN</strong> (butuh +${Math.abs(me.tokens)} TKN untuk menutup minus). Jual upgrade${state.rules.noMortgage ? '' : ' atau gadai properti'} agar tetap bisa lanjut bermain.`
             : (canAgain
                 ? 'Kamu mendapat giliran lempar dadu sekali lagi!'
                 : (onOwnProperty && !justBoughtHere && !justUpgradedHere
@@ -787,6 +832,19 @@
       const bBtn = document.getElementById('btn-bankrupt');
       if (bBtn) {
         bBtn.addEventListener('click', () => {
+          const hasBackup = (me.cards || []).some(c => c.id === 'backup_restore') && me.tokens < 200;
+          if (hasBackup) {
+            openConfirmDialog({
+              badge: 'KARTU EMAS',
+              badgeKind: 'good',
+              title: 'Pakai Backup Restore?',
+              desc: 'Kartu Backup Restore aktif otomatis: kamu tidak bangkrut dan saldo dipulihkan jadi 200 TKN. Properti tetap milikmu.',
+              okLabel: 'Ya, Pulihkan Saldo',
+              okClass: 'btn-success',
+              onConfirm: () => emitAction('player:bankrupt', {}, () => showToast('Backup Restore aktif! Saldo jadi 200 TKN.', 'success'))
+            });
+            return;
+          }
           openConfirmDialog({
             badge: 'PERINGATAN BANGKRUT',
             badgeKind: 'danger',
@@ -799,6 +857,347 @@
         });
       }
     }
+  }
+
+  // ==================== KARTU DEPLOY ====================
+  const TIER_SHAPE = {
+    blue: '<circle cx="12" cy="12" r="8"/>',
+    purple: '<path d="M12 2l10 10-10 10L2 12z"/>',
+    gold: '<path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/>'
+  };
+  const tierIcon = tier => `<svg viewBox="0 0 24 24" aria-hidden="true">${TIER_SHAPE[tier] || ''}</svg>`;
+  const CARD_PHASES = ['waiting_roll', 'in_jail_choice', 'buy_decision', 'can_end_turn'];
+
+  function cardAvailability(def, state, me) {
+    const curr = state.players[state.turnIndex];
+    const isMyTurn = state.status === 'playing' && curr && curr.id === me.id && !me.bankrupt;
+    if (!state.settings.enableCards) return 'Kartu dimatikan oleh Host.';
+    if (state.paused) return 'Game sedang di-pause.';
+    if (!isMyTurn) return 'Hanya bisa dipakai di giliranmu.';
+    if (def.auto) return 'Aktif otomatis saat kamu akan bangkrut.';
+    if (state.turnFlags?.cardUsed) return 'Kamu sudah pakai 1 kartu giliran ini.';
+    if (!def.phases.includes(state.phase)) return 'Waktu pakai: ' + def.when.toLowerCase() + '.';
+    if (def.noJail && me.inJail) return 'Tidak bisa dipakai di Debug Room.';
+    if (def.onlyJail && !me.inJail) return 'Hanya untuk pemain di Debug Room.';
+    return '';
+  }
+
+  function renderCardsTab(state, me) {
+    const cards = me.cards || [];
+    const curr = state.players[state.turnIndex];
+    const isMyTurn = state.status === 'playing' && curr && curr.id === me.id && !me.bankrupt && !state.paused;
+    const usableCount = cards.filter(c => { const d = DEF.get(c.id); return d && !cardAvailability(d, state, me); }).length;
+
+    cardsCount.textContent = `${cards.length}/${DC.maxHand}`;
+    const offers = state.settings.enableCards && !me.bankrupt ? (me.cardOffers || []) : [];
+    navCardsCount.textContent = offers.length ? '!' : String(cards.length);
+    navCardsCount.classList.toggle('hidden', cards.length === 0 && offers.length === 0);
+    navCardsCount.classList.toggle('pulse', offers.length > 0 || (isMyTurn && usableCount > 0));
+    renderNextTier(state, me);
+    renderOffer(state, me, offers[0]);
+
+    let statusText = '';
+    let statusClass = '';
+    if (!state.settings.enableCards) statusText = 'Kartu Deploy dimatikan oleh Host.';
+    else if (me.bankrupt) statusText = 'Kamu sudah keluar dari permainan.';
+    else if (!isMyTurn) statusText = 'Kartu hanya bisa dipakai di giliranmu.';
+    else if (state.turnFlags?.cardUsed) { statusText = 'Kartu giliran ini sudah dipakai.'; statusClass = 'used'; }
+    else if (cards.length === 0) statusText = 'Belum punya kartu. Lewati DEPLOY untuk dapat 1 kartu.';
+    else { statusText = 'Giliranmu: pilih 1 kartu untuk dipakai.'; statusClass = 'ready'; }
+    cardsStatus.textContent = statusText;
+    cardsStatus.className = `cards-status ${statusClass}`;
+
+    if (cards.length === 0) {
+      cardsList.innerHTML = '<div class="cards-empty">Tangan kosong.<br/>Kartu didapat tiap kamu melewati DEPLOY.</div>';
+      return;
+    }
+
+    cardsList.innerHTML = cards.map(c => {
+      const def = DEF.get(c.id);
+      if (!def) return '';
+      const tier = DC.tiers[def.tier];
+      const reason = cardAvailability(def, state, me);
+      return `
+        <article class="dcard tier-${def.tier}">
+          <div class="dcard-top">${tierIcon(def.tier)}<span>${tier.label.toUpperCase()} · ${tier.rarity.toUpperCase()}</span></div>
+          <h4>${escapeHtml(def.name)}</h4>
+          <p>${escapeHtml(def.desc)}</p>
+          <span class="dcard-when">${escapeHtml(def.when)}</span>
+          <div class="dcard-foot">
+            <button type="button" class="dcard-btn" data-use-card="${c.uid}" ${reason ? 'disabled' : ''}>${def.auto ? 'Otomatis' : 'Pakai Kartu'}</button>
+            ${reason ? `<div class="dcard-reason">${escapeHtml(reason)}</div>` : ''}
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    cardsList.querySelectorAll('[data-use-card]').forEach(btn => {
+      btn.addEventListener('click', () => startUseCard(btn.dataset.useCard));
+    });
+  }
+
+  function renderNextTier(state, me) {
+    const tier = state.settings.enableCards && !me.bankrupt && DC.tiers[me.nextTier];
+    cardsNext.className = tier ? `cards-next tier-${me.nextTier}` : 'cards-next hidden';
+    cardsNext.innerHTML = tier ? `${tierIcon(me.nextTier)}<span>DEPLOY berikutnya: kartu ${tier.label.toUpperCase()}</span>` : '';
+  }
+
+  function renderOffer(state, me, offer) {
+    if (!offer) {
+      cardsOffer.innerHTML = '';
+      return;
+    }
+    const tier = DC.tiers[offer.tier];
+    const full = me.cards.length >= DC.maxHand;
+    const paused = state.paused ? 'disabled' : '';
+    cardsOffer.innerHTML = `
+      <section class="offer" aria-label="Pilih kartu baru">
+        <div class="offer-title">Pilih 1 kartu ${tier.label.toUpperCase()}${me.cardOffers.length > 1 ? ` (masih ${me.cardOffers.length} pilihan)` : ''}</div>
+        <div class="offer-rerolls">Sisa jatah acak: <strong>${offer.rerolls || 0}x</strong> (dipakai bersama kedua kartu)</div>
+        ${offer.options.map((slot, i) => {
+          const def = DEF.get(slot.id);
+          return `
+            <article class="dcard tier-${offer.tier}">
+              <div class="dcard-top">${tierIcon(offer.tier)}<span>PILIHAN ${i + 1}</span></div>
+              <h4>${escapeHtml(def.name)}</h4>
+              <p>${escapeHtml(def.desc)}</p>
+              <span class="dcard-when">${escapeHtml(def.when)}</span>
+              <div class="offer-actions">
+                <button type="button" class="offer-reroll" data-reroll="${i}" ${offer.rerolls > 0 ? paused : 'disabled'}>Acak</button>
+                <button type="button" class="dcard-btn" data-keep="${i}" ${paused}>Simpan</button>
+              </div>
+            </article>`;
+        }).join('')}
+        <button type="button" class="btn btn-ghost btn-block" data-skip ${paused}>${full ? 'Buang keduanya, pertahankan kartu lama' : 'Lewati, tidak ambil kartu'}</button>
+      </section>
+    `;
+    cardsOffer.querySelectorAll('[data-reroll]').forEach(btn => btn.addEventListener('click', () =>
+      emitAction('player:reroll_card', { uid: offer.uid, index: Number(btn.dataset.reroll) })));
+    cardsOffer.querySelectorAll('[data-keep]').forEach(btn => btn.addEventListener('click', () =>
+      keepCard(offer, Number(btn.dataset.keep))));
+    cardsOffer.querySelector('[data-skip]').addEventListener('click', () =>
+      openConfirmDialog({
+        badge: 'KARTU BARU',
+        title: 'Buang pilihan kartu ini?',
+        desc: 'Kedua kartu hilang dan tidak bisa diambil lagi.',
+        okLabel: 'Ya, Buang',
+        okClass: 'btn-warn',
+        onConfirm: () => emitAction('player:skip_card', { uid: offer.uid })
+      }));
+
+    // Pilihan baru: langsung buka tab Kartu sekali.
+    if (offer.uid !== lastOfferUid) {
+      lastOfferUid = offer.uid;
+      switchTab('tab-cards');
+      showToast(`Kamu dapat pilihan kartu ${tier.label}!`, 'success');
+    }
+  }
+
+  function keepCard(offer, index) {
+    const me = gameState && getMe(gameState);
+    if (!me) return;
+    const send = replaceUid => emitAction('player:choose_card', { uid: offer.uid, index, replaceUid }, res => {
+      closeCardModal();
+      showToast(res.detail || 'Kartu disimpan.', 'success');
+    });
+    if (me.cards.length < DC.maxHand) {
+      send();
+      return;
+    }
+    cardModalBadge.textContent = 'TANGAN PENUH';
+    cardModalBadge.className = 'confirm-badge';
+    cardModalTitle.textContent = 'Buang kartu yang mana?';
+    cardModalDesc.textContent = `${DEF.get(offer.options[index].id).name} akan menggantikan 1 kartu lama.`;
+    cardModalOptions.innerHTML = me.cards.map(c => {
+      const def = DEF.get(c.id);
+      return pickButton(escapeHtml(def.name), DC.tiers[def.tier].label, { uid: c.uid });
+    }).join('');
+    cardModalOptions.querySelectorAll('.pick-btn').forEach(btn => btn.addEventListener('click', () => send(btn.dataset.uid)));
+    cardModal.classList.remove('hidden');
+  }
+
+  function appendCardShortcut(state, me) {
+    if (state.settings.enableCards && me.cardOffers?.length) {
+      actionZone.insertAdjacentHTML('beforeend',
+        '<button type="button" id="btn-offer-shortcut" class="btn btn-primary btn-block card-shortcut">Pilih kartu barumu dulu</button>');
+      document.getElementById('btn-offer-shortcut').addEventListener('click', () => switchTab('tab-cards'));
+      return;
+    }
+    if (!state.settings.enableCards || state.turnFlags?.cardUsed || !CARD_PHASES.includes(state.phase)) return;
+    const usable = (me.cards || []).filter(c => { const d = DEF.get(c.id); return d && !cardAvailability(d, state, me); });
+    if (!usable.length) return;
+    actionZone.insertAdjacentHTML('beforeend',
+      `<button type="button" id="btn-card-shortcut" class="btn btn-ghost btn-block card-shortcut">Kartu siap dipakai (${usable.length}) — buka tab Kartu</button>`);
+    document.getElementById('btn-card-shortcut').addEventListener('click', () => switchTab('tab-cards'));
+  }
+
+  function closeCardModal() {
+    cardModal.classList.add('hidden');
+    cardModalOptions.innerHTML = '';
+  }
+  btnCardCancel.addEventListener('click', closeCardModal);
+  cardModal.addEventListener('click', e => { if (e.target === cardModal) closeCardModal(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !cardModal.classList.contains('hidden')) closeCardModal();
+  });
+
+  function sendCard(uid, extra = {}) {
+    emitAction('player:use_card', { uid, ...extra }, res => {
+      closeCardModal();
+      showToast(res.detail || 'Kartu dipakai!', 'success');
+      switchTab('tab-play');
+    });
+  }
+
+  function pickButton(main, side, data, disabled = false) {
+    const attrs = Object.entries(data).map(([k, v]) => `data-${k}="${escapeHtml(String(v))}"`).join(' ');
+    return `<button type="button" class="pick-btn" ${attrs} ${disabled ? 'disabled' : ''}><span class="pick-main">${main}</span>${side ? `<span class="pick-side">${side}</span>` : ''}</button>`;
+  }
+
+  function startUseCard(uid) {
+    const state = gameState;
+    const me = state && getMe(state);
+    if (!me) return;
+    const card = (me.cards || []).find(c => c.uid === uid);
+    const def = card && DEF.get(card.id);
+    if (!def) return;
+    const tier = DC.tiers[def.tier];
+    const reason = cardAvailability(def, state, me);
+    if (reason) { showToast(reason, 'error'); return; }
+
+    if (def.target === 'none') {
+      openConfirmDialog({
+        badge: `KARTU ${tier.label.toUpperCase()}`,
+        badgeKind: def.tier === 'blue' ? '' : 'good',
+        title: `Pakai ${def.name}?`,
+        desc: def.desc,
+        okLabel: 'Ya, Pakai',
+        okClass: 'btn-primary',
+        onConfirm: () => sendCard(uid)
+      });
+      return;
+    }
+
+    const opponents = state.players.filter(p => p.id !== me.id && !p.bankrupt);
+    const owned = state.tiles.filter(t => state.properties[t.id]);
+    let html = '';
+    let handler = null;
+
+    if (def.target === 'opponent') {
+      html = opponents.map(o => pickButton(`${escapeHtml(o.avatar)} ${escapeHtml(o.name)}`, `${o.tokens.toLocaleString('id-ID')} TKN`, { target: o.id })).join('');
+      handler = el => ({ targetId: el.dataset.target });
+    } else if (def.target === 'opp_property_free' || def.target === 'opp_property') {
+      const takeover = def.target === 'opp_property';
+      const rows = owned.filter(t => {
+        const pr = state.properties[t.id];
+        const owner = pr.ownerId && state.players.find(p => p.id === pr.ownerId);
+        if (!owner || owner.id === me.id || owner.bankrupt) return false;
+        return takeover ? pr.level === 0 && !pr.mortgaged : true;
+      });
+      html = rows.map(t => {
+        const pr = state.properties[t.id];
+        const owner = state.players.find(p => p.id === pr.ownerId);
+        const price = t.price * 2;
+        return pickButton(
+          `${escapeHtml(t.name)}<br/><small>${escapeHtml(owner.name)}${pr.level > 0 ? ` · Lv.${pr.level}` : ''}${pr.mortgaged ? ' · Digadai' : ''}</small>`,
+          takeover ? `${price} TKN` : '',
+          { tile: t.id },
+          takeover && me.tokens < price
+        );
+      }).join('');
+      handler = el => ({ tileId: Number(el.dataset.tile) });
+    } else if (def.target === 'own_container') {
+      const rows = owned.filter(t => state.properties[t.id].ownerId === me.id && state.properties[t.id].level > 0);
+      html = rows.map(t => pickButton(`${escapeHtml(t.name)}<br/><small>Lv.${state.properties[t.id].level}</small>`, `+${t.buildCost} TKN`, { tile: t.id })).join('');
+      handler = el => ({ tileId: Number(el.dataset.tile) });
+    } else if (def.target === 'own_upgradable') {
+      const disc = state.turnFlags?.buildDiscountPct || 0;
+      const rows = owned.filter(t => {
+        const pr = state.properties[t.id];
+        return pr.ownerId === me.id && t.type === 'property' && pr.level < 5 && !pr.mortgaged;
+      });
+      html = rows.map(t => {
+        const pr = state.properties[t.id];
+        const cost = disc > 0 ? Math.ceil(t.buildCost * (1 - disc / 100)) : t.buildCost;
+        return pickButton(`${escapeHtml(t.name)}<br/><small>Lv.${pr.level} → Lv.${pr.level + 1}</small>`, `${cost} TKN`, { tile: t.id }, me.tokens < cost);
+      }).join('');
+      handler = el => ({ tileId: Number(el.dataset.tile) });
+    } else if (def.target === 'die') {
+      html = `<div class="pick-dice">${[1, 2, 3, 4, 5, 6].map(v => pickButton(String(v), '', { value: v })).join('')}</div>`;
+      handler = el => ({ value: Number(el.dataset.value) });
+    } else if (def.target === 'opponent_steps') {
+      html = opponents.map(o => {
+        if (o.inJail) {
+          return `<div class="pick-group"><div class="pick-group-title">${escapeHtml(o.avatar)} ${escapeHtml(o.name)}</div><div class="pick-empty">Sedang di Debug Room.</div></div>`;
+        }
+        const buttons = [1, 2, 3].map(k => {
+          const t = state.tiles[(o.position + k) % 40];
+          const passGo = o.position + k >= 40;
+          return pickButton(`<b>+${k} petak</b>`, `${escapeHtml(t.shortName || t.name)}${passGo ? ' · lewat DEPLOY' : ''}`, { target: o.id, steps: k });
+        }).join('');
+        return `<div class="pick-group"><div class="pick-group-title">${escapeHtml(o.avatar)} ${escapeHtml(o.name)} · ${escapeHtml(state.tiles[o.position]?.shortName || '')}</div><div class="pick-steps">${buttons}</div></div>`;
+      }).join('');
+      handler = el => ({ targetId: el.dataset.target, steps: Number(el.dataset.steps) });
+    }
+
+    const propOf = t => state.properties[t.id];
+    const nameOf = id => state.players.find(p => p.id === id)?.name || '';
+    const propRow = (t, side = '', disabled = false) => pickButton(
+      `${escapeHtml(t.name)}<br/><small>${propOf(t).ownerId ? escapeHtml(nameOf(propOf(t).ownerId)) : 'Belum dimiliki'}${propOf(t).level > 0 ? ` · Lv.${propOf(t).level}` : ''}</small>`,
+      side, { tile: t.id }, disabled);
+    const byTile = el => ({ tileId: Number(el.dataset.tile) });
+
+    if (def.target === 'own_property') {
+      html = owned.filter(t => propOf(t).ownerId === me.id && !propOf(t).mortgaged && !propOf(t).overclocked).map(t => propRow(t)).join('');
+      handler = byTile;
+    } else if (def.target === 'opp_built') {
+      html = owned.filter(t => propOf(t).ownerId && propOf(t).ownerId !== me.id && propOf(t).level > 0).map(t => propRow(t)).join('');
+      handler = byTile;
+    } else if (def.target === 'any_tile') {
+      html = state.tiles.filter(t => t.id !== me.position).map(t => pickButton(escapeHtml(t.name), t.id < me.position ? 'lewat DEPLOY' : '', { tile: t.id })).join('');
+      handler = byTile;
+    } else if (def.target === 'free_property') {
+      html = owned.filter(t => !propOf(t).ownerId).map(t => {
+        const price = Math.ceil(t.price / 2);
+        return propRow(t, `${price} TKN`, me.tokens < price);
+      }).join('');
+      handler = byTile;
+    } else if (def.target === 'swap_repo' || def.target === 'auto_scaling') {
+      const swap = def.target === 'swap_repo';
+      const plain = t => propOf(t).level === 0 && !propOf(t).mortgaged;
+      const first = swap
+        ? owned.filter(t => propOf(t).ownerId === me.id && plain(t))
+        : owned.filter(t => t.type === 'property' && propOf(t).ownerId === me.id && !propOf(t).mortgaged && propOf(t).level < 5);
+      const secondFor = id => swap
+        ? owned.filter(t => propOf(t).ownerId && propOf(t).ownerId !== me.id && plain(t))
+        : first.filter(t => t.id !== id);
+      cardModalBadge.textContent = `KARTU ${tier.label.toUpperCase()}`;
+      cardModalTitle.textContent = def.name;
+      const step = (list, desc, onPick) => {
+        cardModalDesc.textContent = desc;
+        cardModalOptions.innerHTML = list.map(t => propRow(t)).join('') || '<div class="pick-empty">Tidak ada target yang cocok saat ini.</div>';
+        cardModalOptions.querySelectorAll('.pick-btn').forEach(btn => btn.addEventListener('click', () => onPick(Number(btn.dataset.tile))));
+        cardModal.classList.remove('hidden');
+      };
+      step(first, swap ? 'Langkah 1: pilih propertimu yang mau diberikan.' : 'Pilih properti pertama.', id => {
+        const rest = secondFor(id);
+        if (!swap && !rest.length) { sendCard(uid, { tileId: id }); return; }
+        step(rest, swap ? 'Langkah 2: pilih properti lawan yang mau diambil.' : 'Pilih properti kedua.', id2 => sendCard(uid, { tileId: id, tileId2: id2 }));
+      });
+      return;
+    }
+
+    cardModalBadge.textContent = `KARTU ${tier.label.toUpperCase()}`;
+    cardModalBadge.className = 'confirm-badge';
+    cardModalTitle.textContent = def.name;
+    cardModalDesc.textContent = def.desc;
+    cardModalOptions.innerHTML = html || '<div class="pick-empty">Tidak ada target yang cocok saat ini.</div>';
+    cardModalOptions.querySelectorAll('.pick-btn').forEach(btn => {
+      btn.addEventListener('click', () => sendCard(uid, handler(btn)));
+    });
+    cardModal.classList.remove('hidden');
+    const first = cardModalOptions.querySelector('.pick-btn:not(:disabled)');
+    if (first) first.focus();
   }
 
   function renderBankTab(me) {
@@ -843,7 +1242,7 @@
 
     assetsSummary.innerHTML = `
       <span>Total Aset: <strong style="color:#171717">${ownedTiles.length} Properti</strong></span>
-      <span>Nilai: <strong style="color:#16a34a">${totalValue.toLocaleString('id-ID')} TKN</strong></span>
+      <span>Nilai: <strong style="color:#15803d">${totalValue.toLocaleString('id-ID')} TKN</strong></span>
     `;
 
     if (ownedTiles.length === 0) {
@@ -859,6 +1258,8 @@
         const justBoughtHere = state.boughtTileThisTurn === tile.id;
         const justUpgradedHere = state.upgradedTileThisTurn === tile.id;
         const afterRoll = state.phase === 'can_end_turn';
+        const assetDisc = state.turnFlags?.buildDiscountPct || 0;
+        const assetBuildCost = assetDisc > 0 ? Math.ceil(tile.buildCost * (1 - assetDisc / 100)) : tile.buildCost;
         const canUpgrade =
           isMyTurn &&
           afterRoll &&
@@ -868,7 +1269,7 @@
           standingHere &&
           !justBoughtHere &&
           !justUpgradedHere &&
-          me.tokens >= tile.buildCost;
+          me.tokens >= assetBuildCost;
 
         let rentText = '';
         if (tile.type === 'property') {
@@ -897,11 +1298,11 @@
           } else if (standingHere && justBoughtHere) {
             hintText = 'Baru dibeli giliran ini — Container bisa dibangun saat menginjak kembali di putaran berikutnya.';
           } else if (standingHere && justUpgradedHere) {
-            hintText = 'Sudah upgrade 1 tingkat di giliran ini — lanjutkan upgrade saat menginjak petak ini lagi di putaran selanjutnya.';
+            hintText = 'Jatah upgrade giliran ini habis — lanjutkan upgrade saat menginjak petak ini lagi di putaran selanjutnya.';
           } else if (!standingHere) {
             hintText = `Injak kembali petak ${tile.name} di putaran berikutnya untuk bangun Container.`;
-          } else if (me.tokens < tile.buildCost) {
-            hintText = `Saldo belum cukup untuk upgrade (butuh ${tile.buildCost} TKN).`;
+          } else if (me.tokens < assetBuildCost) {
+            hintText = `Saldo belum cukup untuk upgrade (butuh ${assetBuildCost} TKN).`;
           }
         }
 
@@ -918,7 +1319,7 @@
                 ${
                   tile.type === 'property' && !pr.mortgaged && pr.level < 5
                     ? `<button class="btn btn-primary btn-sm" data-upgrade="${tile.id}" ${canUpgrade ? '' : 'disabled'}>
-                        + ${pr.level === 4 ? 'Data Center' : 'Container'} (${tile.buildCost} TKN)
+                        + ${pr.level === 4 ? 'Data Center' : 'Container'} (${assetBuildCost} TKN)
                       </button>`
                     : ''
                 }
@@ -928,7 +1329,7 @@
                     : ''
                 }
                 ${
-                  pr.level === 0
+                  pr.level === 0 && !state.rules.noMortgage
                     ? `<button class="btn ${pr.mortgaged ? 'btn-success' : 'btn-ghost'} btn-sm" data-mortgage="${tile.id}" ${canManage ? '' : 'disabled'}>
                         ${pr.mortgaged ? `Tebus (-${redeemCost} TKN)` : `Gadai (+${tile.mortgage} TKN)`}
                       </button>`

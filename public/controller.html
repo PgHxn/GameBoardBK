@@ -11,7 +11,7 @@
 </head>
 <body>
   <!-- FLOATING NOTIFICATION PILL -->
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- JOIN SCREEN -->
   <div id="join-screen" class="screen active">
@@ -44,7 +44,7 @@
         </div>
 
         <button type="submit" class="btn btn-primary btn-block btn-lg">Masuk ke Meja</button>
-        <p id="join-error" class="error-text"></p>
+        <p id="join-error" class="error-text" role="alert"></p>
       </form>
     </div>
   </div>
@@ -98,6 +98,11 @@
           <strong id="current-turn-label">-</strong>
         </div>
 
+        <div id="fate-card" class="mini-event-card hidden">
+          <div class="mini-event-title" id="fate-card-title"></div>
+          <div class="mini-event-text" id="fate-card-desc"></div>
+        </div>
+
         <div id="action-zone" class="action-zone"></div>
         <div id="current-tile-card" class="tile-preview-slot"></div>
         <div id="last-event-mini" class="mini-event-card"></div>
@@ -128,6 +133,19 @@
         </div>
       </section>
 
+      <!-- TAB: KARTU DEPLOY -->
+      <section id="tab-cards" class="tab-pane">
+        <div class="cards-head">
+          <h3>Kartu Deploy</h3>
+          <span id="cards-count" class="panel-mini-tag">0/3</span>
+        </div>
+        <p class="cards-rule">Tiap melewati DEPLOY: pilih 1 dari 2 kartu (jatah acak 2x untuk kedua kartu). Warna DEPLOY ke-1, ke-2, dan seterusnya sama untuk semua pemain. Maksimal 3 kartu di tangan, pakai 1 per giliran.</p>
+        <div id="cards-next" class="cards-next"></div>
+        <div id="cards-offer"></div>
+        <div id="cards-status" class="cards-status"></div>
+        <div id="cards-list" class="cards-list"></div>
+      </section>
+
       <!-- TAB 3: ASET -->
       <section id="tab-assets" class="tab-pane">
         <div class="assets-summary" id="assets-summary"></div>
@@ -154,11 +172,18 @@
         </span>
         <span>Aset</span>
       </button>
+      <button class="nav-btn" data-tab="tab-cards" aria-label="Kartu Deploy">
+        <span class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 8l2.5 4L12 16l-2.5-4z" fill="currentColor"/></svg>
+          <span id="nav-cards-count" class="nav-badge hidden">0</span>
+        </span>
+        <span>Kartu</span>
+      </button>
     </nav>
   </div>
 
   <!-- MODAL KONFIRMASI / PERMISSION (GADAI, TEBUS, JUAL, BANGKRUT) -->
-  <div id="confirm-modal" class="confirm-modal hidden">
+  <div id="confirm-modal" class="confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <div class="confirm-card">
       <div class="confirm-badge" id="confirm-badge">KONFIRMASI IZIN</div>
       <h3 id="confirm-title">Konfirmasi Aksi</h3>
@@ -171,7 +196,21 @@
     </div>
   </div>
 
+  <!-- MODAL PILIH TARGET KARTU -->
+  <div id="card-modal" class="confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="card-modal-title">
+    <div class="confirm-card pick-card">
+      <div class="confirm-badge" id="card-modal-badge">KARTU DEPLOY</div>
+      <h3 id="card-modal-title">Pakai Kartu</h3>
+      <p id="card-modal-desc" class="confirm-desc"></p>
+      <div id="card-modal-options" class="pick-list"></div>
+      <div class="confirm-actions">
+        <button id="btn-card-cancel" type="button" class="btn btn-secondary">Batal</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/deploy-cards.js"></script>
   <script src="/js/controller.js"></script>
 </body>
 </html>

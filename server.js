@@ -6,6 +6,9 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { MonopolyEngine } = require('./game/engine');
 const saveManager = require('./game/saveManager');
+const { CARD_DEFS, TIER_INFO, MAX_HAND } = require('./game/deployCards');
+const { FATE_EFFECTS } = require('./game/fateData');
+// Pilihan kartu baru juga rahasia: lawan hanya boleh tahu tingkatnya.
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -103,27 +106,36 @@ function normalizeTunnelInput(rawInput) {
   };
 }
 
+// SVG (bukan PNG) agar kotak QR tetap tajam dan rata di ukuran tampilan berapa pun.
 async function generateQrDataUrl(url) {
-  return QRCode.toDataURL(url, {
-    width: 280,
+  const svg = await QRCode.toString(url, {
+    type: 'svg',
     margin: 2,
     color: {
       dark: '#0B1120',
       light: '#FFFFFF'
     }
   });
+  return 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
+}
+
+// Jumlah kotak per sisi (termasuk margin), dipakai klien agar ukuran gambar kelipatan bulat dari kotak QR.
+function qrModuleCount(url) {
+  return QRCode.create(url, {}).modules.size + 4;
 }
 
 async function buildTunnelInfo(rawUrl, source = 'manual') {
   const normalized = normalizeTunnelInput(rawUrl);
   if (!normalized || normalized.error) return normalized;
   const qrDataUrl = await generateQrDataUrl(normalized.url);
+  const qrModules = qrModuleCount(normalized.url);
   return {
     name: source === 'detected' ? 'Online Tunnel (Auto)' : 'Online Tunnel',
     baseUrl: normalized.baseUrl,
     url: normalized.url,
     boardUrl: normalized.boardUrl,
     qrDataUrl,
+    qrModules,
     source
   };
 }
@@ -168,7 +180,8 @@ app.get('/api/network-info', async (req, res) => {
           ip: item.ip,
           url,
           boardUrl: `http://${item.ip}:${PORT}/`,
-          qrDataUrl
+          qrDataUrl,
+          qrModules: qrModuleCount(url)
         };
       })
     );
@@ -210,17 +223,45 @@ app.get('/api/saves', (req, res) => {
 });
 
 // Game Engine Singleton
+// Isi tangan kartu bersifat rahasia: tiap klien hanya melihat kartu miliknya, lawan cuma tampil tingkatnya.
+function redactState(state, viewerId) {
+  return {
+    ...state,
+    tierSchedule: undefined, // urutan warna kartu tidak boleh diintip
+    players: state.players.map(p => (
+      p.id === viewerId ? p : {
+        ...p,
+        nextTier: undefined,
+        cards: (p.cards || []).map(c => ({ tier: c.tier })),
+        cardOffers: (p.cardOffers || []).map(o => ({ tier: o.tier }))
+      }
+    ))
+  };
+}
+
 const engine = new MonopolyEngine(publicState => {
-  io.emit('game:state', publicState);
+  for (const sock of io.sockets.sockets.values()) {
+    sock.emit('game:state', redactState(publicState, sock.playerId));
+  }
+});
+
+app.get('/js/fate-effects.js', (req, res) => {
+  res.type('application/javascript').send('window.FATE_EFFECTS = ' + JSON.stringify(FATE_EFFECTS) + ';');
+});
+
+app.get('/js/deploy-cards.js', (req, res) => {
+  res.type('application/javascript').send(
+    'window.DEPLOY_CARDS = ' + JSON.stringify({ defs: CARD_DEFS, tiers: TIER_INFO, maxHand: MAX_HAND }) + ';'
+  );
 });
 
 // Socket.IO Handlers
 io.on('connection', socket => {
-  socket.emit('game:state', engine.getPublicState());
+  socket.emit('game:state', redactState(engine.getPublicState(), null));
 
   socket.on('board:register', (_, ack) => {
     socket.isBoard = true;
-    if (typeof ack === 'function') ack({ ok: true, state: engine.getPublicState() });
+    if (typeof ack === 'function') ack({ ok: true, state: redactState(engine.getPublicState(), null) });
   });
 
   // Join / Reconnect dari HP
@@ -228,6 +269,8 @@ io.on('connection', socket => {
     const res = engine.joinPlayer(payload || {});
     if (res.ok) {
       socket.playerId = res.player.id;
+      // Kirim ulang state agar tangan kartu pemain ini (yang tadi masih tersembunyi) langsung terlihat.
+      socket.emit('game:state', redactState(engine.getPublicState(), socket.playerId));
     }
     if (typeof ack === 'function') ack(res);
   });
@@ -353,6 +396,17 @@ io.on('connection', socket => {
   bindPlayerAction('player:start_quiz', pid => engine.startDebugQuiz(pid));
   bindPlayerAction('player:answer_quiz', (pid, d) => engine.answerDebugQuiz(pid, d.optionIndex));
   bindPlayerAction('player:end_turn', pid => engine.endTurn(pid));
+  bindPlayerAction('player:reroll_card', (pid, d) => engine.rerollCardOffer(pid, { uid: String(d.uid || ''), index: d.index }));
+  bindPlayerAction('player:choose_card', (pid, d) => engine.chooseCardOffer(pid, { uid: String(d.uid || ''), index: d.index, replaceUid: d.replaceUid }));
+  bindPlayerAction('player:skip_card', (pid, d) => engine.skipCardOffer(pid, { uid: String(d.uid || '') }));
+  bindPlayerAction('player:use_card', (pid, d) => engine.useDeployCard(pid, {
+    uid: String(d.uid || ''),
+    targetId: d.targetId,
+    tileId: d.tileId,
+    tileId2: d.tileId2,
+    steps: d.steps,
+    value: d.value
+  }));
   bindPlayerAction('player:upgrade_property', (pid, d) => engine.upgradeProperty(pid, Number(d.tileId)));
   bindPlayerAction('player:downgrade_property', (pid, d) => engine.downgradeProperty(pid, Number(d.tileId), Boolean(d.confirmed)));
   bindPlayerAction('player:toggle_mortgage', (pid, d) => engine.toggleMortgage(pid, Number(d.tileId), Boolean(d.confirmed)));
