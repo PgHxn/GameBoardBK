@@ -185,7 +185,7 @@
   const LOGO_IDS = new Set([1,3,6,8,9,11,13,14,16,18,19,21,23,24,26,27,29,31,32,34,35,37]);
   function getTileGraphic(tile) {
     if (tile.type === 'chance' || tile.type === 'community') return '';
-    if (tile.id === 39) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/monopoli/img/bengkod-logo.svg" alt="" draggable="false" /></div>`;
+    if (tile.id === 39) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/monopoli/img/bengkod-logo.png" alt="" draggable="false" /></div>`;
     if (LOGO_IDS.has(tile.id)) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/monopoli/img/logos/${tile.id}.svg" alt="" draggable="false" /></div>`;
     if (tile.type === 'server') return `<div class="tile-svg-icon">${TILE_SVGS.server}</div>`;
     if (tile.type === 'utility') {
