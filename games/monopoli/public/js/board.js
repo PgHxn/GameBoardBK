@@ -319,21 +319,27 @@
   btnSoundLobby.addEventListener('click', () => { soundEnabled = !soundEnabled; updateSoundButtons(); });
   btnSoundGame.addEventListener('click', () => { soundEnabled = !soundEnabled; updateSoundButtons(); });
 
-  // Ukuran QR dibulatkan ke kelipatan jumlah kotak, supaya tiap kotak persis N piksel (tidak ada kotak lebar-sempit).
+  // Tiap kotak QR dibuat persis N piksel layar (termasuk skala Windows 125%/150%).
+  // Dibulatkan ke bawah supaya QR tidak pernah keluar dari bingkainya.
   function fitQr(img) {
     const n = Number(img.dataset.modules);
     if (!n) return;
     img.style.width = '';
     img.style.height = '';
     const target = img.getBoundingClientRect().width;
-    if (target < n * 2) return;
-    const px = n * Math.max(1, Math.round(target / n));
+    const dpr = window.devicePixelRatio || 1;
+    const perModule = Math.floor(target * dpr / n);
+    if (perModule < 1) return;
+    const px = n * perModule / dpr;
     img.style.width = px + 'px';
     img.style.height = px + 'px';
   }
   window.addEventListener('resize', () => {
     document.querySelectorAll('img[data-modules]').forEach(fitQr);
   });
+  // QR di tab samping / layar pause baru punya ukuran setelah tampil
+  const qrObserver = new ResizeObserver(entries => entries.forEach(entry => fitQr(entry.target)));
+  [lobbyQrImg, modalQrImg, pauseQrImg].forEach(img => img && qrObserver.observe(img));
 
   // ==================== NETWORK / QR CODE & ONLINE TUNNEL ====================
   const LAN_STEPS_HTML = `
