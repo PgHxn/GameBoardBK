@@ -2223,7 +2223,7 @@ class MonopolyEngine {
     }
 
     if (this.state.settings.enableCards && player.cardOffers.length > 0) {
-      return { ok: false, error: 'Pilih dulu kartu barumu di tab Kartu.' };
+      return { ok: false, error: 'Pilih dulu kartu barumu.' };
     }
 
     if (this.state.canRollAgain && !player.inJail && !player.bankrupt) {

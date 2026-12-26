@@ -60,7 +60,7 @@
   const cardsCount = document.getElementById('cards-count');
   const cardsStatus = document.getElementById('cards-status');
   const cardsList = document.getElementById('cards-list');
-  const navCardsCount = document.getElementById('nav-cards-count');
+  const cardsSection = document.getElementById('cards-section');
   const cardModal = document.getElementById('card-modal');
   const cardModalBadge = document.getElementById('card-modal-badge');
   const cardModalTitle = document.getElementById('card-modal-title');
@@ -517,7 +517,6 @@
       `;
     } else {
       renderMyTurnActions(state, me);
-      appendCardShortcut(state, me);
     }
 
     const tile = state.tiles[me.position];
@@ -678,6 +677,7 @@
 
     if (phase === 'can_end_turn') {
       const inDebt = me.tokens < 0;
+      const mustPick = state.settings.enableCards && me.cardOffers?.length > 0;
       const canAgain = state.canRollAgain && !me.inJail;
       const tile = state.tiles[me.position];
       const prop = tile ? state.properties[tile.id] : null;
@@ -789,8 +789,8 @@
           inDebt
             ? `${hasSellableAsset ? `<button id="btn-goto-assets" class="btn btn-primary btn-block btn-lg">Jual / Gadai Aset</button>` : ''}
                <button id="btn-bankrupt" class="btn ${hasSellableAsset ? 'btn-ghost' : 'btn-danger'} btn-block ${hasSellableAsset ? '' : 'btn-lg'}">Nyatakan Bangkrut</button>`
-            : `<button id="btn-end-turn" class="btn ${canAgain ? 'btn-primary' : 'btn-success'} btn-block btn-lg">${
-                canAgain ? 'Lanjut Roll Lagi' : 'Selesai Giliran'
+            : `<button id="btn-end-turn" class="btn ${canAgain ? 'btn-primary' : 'btn-success'} btn-block btn-lg" ${mustPick ? 'disabled' : ''}>${
+                mustPick ? 'Pilih kartu dulu di bawah' : canAgain ? 'Lanjut Roll Lagi' : 'Selesai Giliran'
               }</button>`
         }
       `;
@@ -890,9 +890,7 @@
 
     cardsCount.textContent = `${cards.length}/${DC.maxHand}`;
     const offers = state.settings.enableCards && !me.bankrupt ? (me.cardOffers || []) : [];
-    navCardsCount.textContent = offers.length ? '!' : String(cards.length);
-    navCardsCount.classList.toggle('hidden', cards.length === 0 && offers.length === 0);
-    navCardsCount.classList.toggle('pulse', offers.length > 0 || (isMyTurn && usableCount > 0));
+    cardsSection.classList.toggle('hidden', !state.settings.enableCards || me.bankrupt);
     renderNextTier(state, me);
     renderOffer(state, me, offers[0]);
 
@@ -985,10 +983,11 @@
         onConfirm: () => emitAction('player:skip_card', { uid: offer.uid })
       }));
 
-    // Pilihan baru: langsung buka tab Kartu sekali.
+    // Pilihan baru: buka tab Kontrol dan gulir ke kartunya, sekali saja.
     if (offer.uid !== lastOfferUid) {
       lastOfferUid = offer.uid;
-      switchTab('tab-cards');
+      switchTab('tab-play');
+      cardsOffer.scrollIntoView({ block: 'nearest' });
       showToast(`Kamu dapat pilihan kartu ${tier.label}!`, 'success');
     }
   }
@@ -1014,21 +1013,6 @@
     }).join('');
     cardModalOptions.querySelectorAll('.pick-btn').forEach(btn => btn.addEventListener('click', () => send(btn.dataset.uid)));
     cardModal.classList.remove('hidden');
-  }
-
-  function appendCardShortcut(state, me) {
-    if (state.settings.enableCards && me.cardOffers?.length) {
-      actionZone.insertAdjacentHTML('beforeend',
-        '<button type="button" id="btn-offer-shortcut" class="btn btn-primary btn-block card-shortcut">Pilih kartu barumu dulu</button>');
-      document.getElementById('btn-offer-shortcut').addEventListener('click', () => switchTab('tab-cards'));
-      return;
-    }
-    if (!state.settings.enableCards || state.turnFlags?.cardUsed || !CARD_PHASES.includes(state.phase)) return;
-    const usable = (me.cards || []).filter(c => { const d = DEF.get(c.id); return d && !cardAvailability(d, state, me); });
-    if (!usable.length) return;
-    actionZone.insertAdjacentHTML('beforeend',
-      `<button type="button" id="btn-card-shortcut" class="btn btn-ghost btn-block card-shortcut">Kartu siap dipakai (${usable.length}) — buka tab Kartu</button>`);
-    document.getElementById('btn-card-shortcut').addEventListener('click', () => switchTab('tab-cards'));
   }
 
   function closeCardModal() {

@@ -1260,7 +1260,11 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 /* ==========================================================================
    KARTU DEPLOY (tingkat Biru / Ungu / Emas — beda warna + beda bentuk ikon)
    ========================================================================== */
-.bottom-nav { grid-template-columns: repeat(4, 1fr); }
+/* kartu tepat di bawah panel giliran; panel tidak menempel supaya kartu tidak tertutup */
+.cards-section { flex-shrink: 0; }
+#tab-play .cards-section { order: 1; }
+#tab-play:has(.cards-section:not(.hidden)) .action-zone { position: static; order: 1; margin-top: 0; box-shadow: none; }
+.cards-section.hidden { display: none; }
 
 .cards-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .cards-head h3 { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--content-emphasis); }
@@ -1319,7 +1323,6 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 @keyframes navPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 @media (prefers-reduced-motion: reduce) { .nav-badge.pulse { animation: none; } }
 
-.card-shortcut { margin-top: 8px; }
 
 /* MODAL PILIH TARGET */
 .pick-card { max-height: 88vh; overflow-y: auto; }
