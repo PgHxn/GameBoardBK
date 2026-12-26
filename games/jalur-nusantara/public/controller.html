@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jalur Nusantara</title>
+  <link rel="icon" href="/jalur-nusantara/img/cover.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/jalur-nusantara/css/controller.css" />
+</head>
+<body>
+  <p id="notice" role="alert" hidden></p>
+
+  <form id="join" class="card">
+    <h1>Jalur Nusantara</h1>
+    <label for="name">Nama kamu</label>
+    <input id="name" maxlength="14" autocomplete="nickname" required />
+    <button class="btn primary">Gabung</button>
+  </form>
+
+  <main id="play" hidden>
+    <header id="status" class="card"></header>
+    <section id="missions-box" class="card">
+      <h2>Misi rahasia</h2>
+      <ul id="missions"></ul>
+    </section>
+    <section id="hand-box" class="card">
+      <h2>Kartumu</h2>
+      <ul id="hand"></ul>
+    </section>
+    <section id="draw-box" class="card">
+      <h2>Ambil 2 kartu</h2>
+      <div id="market"></div>
+    </section>
+    <section id="claim-box" class="card">
+      <h2>Atau rebut 1 jalur</h2>
+      <div id="claims"></div>
+    </section>
+    <button id="pass" class="btn">Lewati giliran</button>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/jalur-nusantara/js/controller.js"></script>
+</body>
+</html>

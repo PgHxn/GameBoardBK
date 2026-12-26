@@ -1,0 +1,38 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body { background: #f4f2ec; color: #171717; font-family: 'Inter', system-ui, sans-serif; padding: 12px; max-width: 480px; margin: 0 auto; }
+ul { list-style: none; }
+h1 { font-size: 22px; }
+h2 { font-size: 15px; margin-bottom: 8px; }
+.card { background: #fff; border: 1px solid #d6d2c6; border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+#join { display: flex; flex-direction: column; gap: 10px; margin-top: 15vh; }
+input { font: inherit; font-size: 16px; padding: 12px; border: 1px solid #8a867b; border-radius: 10px; }
+.btn { font: 600 15px 'Inter', system-ui, sans-serif; min-height: 48px; padding: 10px 14px; color: #171717; background: #fff; border: 1px solid #8a867b; border-radius: 12px; cursor: pointer; }
+.btn.primary { background: #171717; color: #fff; border-color: #171717; }
+.btn:disabled { opacity: 0.4; }
+#pass { width: 100%; }
+#notice { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #b91c1c; color: #fff; padding: 12px; border-radius: 12px; z-index: 2; }
+
+#status { border-left: 10px solid; }
+#status.mine { background: #fef9c3; }
+#status small { display: block; color: #5f5f5f; }
+#missions li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; }
+#missions li.done { color: #15803d; font-weight: 700; }
+
+#hand { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#market { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.chip { border-radius: 10px; padding: 10px 4px; text-align: center; font-weight: 700; text-transform: capitalize; color: #fff; border: 0; font-family: inherit; font-size: 14px; }
+button.chip { min-height: 56px; cursor: pointer; }
+button.chip:disabled { opacity: 0.4; }
+.merah { background: #d92d20; }
+.biru { background: #1d4ed8; }
+.hijau { background: #15803d; }
+.kuning { background: #eab308; color: #171717; }
+.ungu { background: #9333ea; }
+.kapal { background: #171717; }
+.deck { background: #5f5f5f; }
+#hand .empty { opacity: 0.3; }
+
+#claims { display: grid; gap: 6px; }
+#claims .btn { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
+#claims small { display: block; color: #5f5f5f; font-weight: 500; }
