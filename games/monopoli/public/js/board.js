@@ -1,5 +1,5 @@
 (() => {
-  const socket = io();
+  const socket = io('/monopoli');
 
   // DOM Elements
   const notifyStack = document.getElementById('notify-stack');
@@ -185,8 +185,8 @@
   const LOGO_IDS = new Set([1,3,6,8,9,11,13,14,16,18,19,21,23,24,26,27,29,31,32,34,35,37]);
   function getTileGraphic(tile) {
     if (tile.type === 'chance' || tile.type === 'community') return '';
-    if (tile.id === 39) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/img/bengkod-logo.svg" alt="" draggable="false" /></div>`;
-    if (LOGO_IDS.has(tile.id)) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/img/logos/${tile.id}.svg" alt="" draggable="false" /></div>`;
+    if (tile.id === 39) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/monopoli/img/bengkod-logo.svg" alt="" draggable="false" /></div>`;
+    if (LOGO_IDS.has(tile.id)) return `<div class="tile-logo-wrap"><img class="tile-logo" src="/monopoli/img/logos/${tile.id}.svg" alt="" draggable="false" /></div>`;
     if (tile.type === 'server') return `<div class="tile-svg-icon">${TILE_SVGS.server}</div>`;
     if (tile.type === 'utility') {
       return `<div class="tile-svg-icon">${tile.id === 12 ? TILE_SVGS.wifi : TILE_SVGS.ups}</div>`;
@@ -343,7 +343,7 @@
   `;
   const ONLINE_STEPS_HTML = `
     <li>Buka terminal baru, jalankan <code>npm run tunnel</code> lalu tempel link di atas.</li>
-    <li>Klik <b>Salin</b> &amp; kirim link <code>/play</code> ke grup <b>WA / Discord</b> teman.</li>
+    <li>Klik <b>Salin</b> &amp; kirim link <code>/monopoli/play</code> ke grup <b>WA / Discord</b> teman.</li>
     <li><b>Share Screen</b> layar papan ini agar teman jauh bisa lihat papan &amp; dadu.</li>
   `;
 
@@ -462,7 +462,7 @@
 
   async function loadNetworkInfo() {
     try {
-      const res = await fetch('/api/network-info');
+      const res = await fetch('/monopoli/api/network-info');
       const data = await res.json();
       networkAddresses = data.addresses || [];
       selectedAdapterIndex = 0;
@@ -478,14 +478,14 @@
       }
       renderNetworkUI();
     } catch (e) {
-      lobbyJoinUrl.textContent = window.location.origin + '/play';
+      lobbyJoinUrl.textContent = window.location.origin + '/monopoli/play';
     }
   }
 
   async function applyTunnelUrl(rawUrl) {
     if (btnApplyTunnel) btnApplyTunnel.disabled = true;
     try {
-      const res = await fetch('/api/network-info/tunnel', {
+      const res = await fetch('/monopoli/api/network-info/tunnel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: rawUrl })
@@ -1838,7 +1838,7 @@
 
   async function fetchSaves() {
     try {
-      const res = await fetch('/api/saves');
+      const res = await fetch('/monopoli/api/saves');
       const data = await res.json();
       renderSavesList(data.saves || []);
     } catch (_) {}

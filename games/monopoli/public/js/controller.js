@@ -1,5 +1,5 @@
 (() => {
-  const socket = io();
+  const socket = io('/monopoli');
   const STORAGE_KEY = 'monopoli_bengkod_player_id';
 
   const AVATARS = ['♟︎', '♞︎', '♜︎', '♛︎', '★', '◆', '▲', '●'];
