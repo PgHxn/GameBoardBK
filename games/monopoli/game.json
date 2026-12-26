@@ -3,6 +3,6 @@
   "name": "Monopoli Bengkod",
   "description": "Monopoli bertema IT dan Token",
   "players": "2-6",
-  "cover": "img/bengkod-logo.svg",
+  "cover": "img/bengkod-logo.png",
   "status": "ready"
 }
