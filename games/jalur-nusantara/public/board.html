@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Jalur Nusantara</title>
+  <link rel="icon" href="/jalur-nusantara/img/cover.svg" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/jalur-nusantara/css/board.css" />
+</head>
+<body>
+  <section id="lobby" class="screen">
+    <header class="bar">
+      <h1>Jalur Nusantara</h1>
+      <a class="btn" href="/">BengKod Games</a>
+    </header>
+    <div class="lobby-body">
+      <div class="panel join">
+        <h2>Gabung dari HP</h2>
+        <img id="qr" alt="QR untuk bergabung" />
+        <p id="join-url" class="url"></p>
+        <select id="address" aria-label="Pilih jaringan"></select>
+        <form id="tunnel-form">
+          <input id="tunnel-url" placeholder="Link tunnel (opsional)" aria-label="Link tunnel" />
+          <button class="btn">Pakai</button>
+        </form>
+      </div>
+      <div class="panel room">
+        <h2>Pemain <span id="player-count"></span></h2>
+        <ul id="lobby-players"></ul>
+        <p id="notice" class="notice" role="status"></p>
+        <div class="actions">
+          <button id="add-bot" class="btn">Tambah Bot</button>
+          <button id="clear" class="btn">Kosongkan</button>
+          <button id="start" class="btn primary">Mulai Permainan</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="game" class="screen" hidden>
+    <header class="bar">
+      <ul id="scores"></ul>
+      <button id="skip" class="btn">Lewati giliran</button>
+      <button id="stop" class="btn">Akhiri</button>
+    </header>
+    <div class="map-wrap">
+      <svg id="map" viewBox="0 0 1300 660" role="img" aria-label="Peta jalur antar kota"></svg>
+    </div>
+    <p id="ticker" class="ticker" role="status"></p>
+    <div id="results" class="overlay" hidden>
+      <div class="panel">
+        <h2 id="winner"></h2>
+        <table>
+          <thead><tr><th>Pemain</th><th>Jalur</th><th>Misi</th><th>Terpanjang</th><th>Total</th></tr></thead>
+          <tbody id="result-rows"></tbody>
+        </table>
+        <button id="again" class="btn primary">Kembali ke lobby</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/jalur-nusantara/js/board.js"></script>
+</body>
+</html>

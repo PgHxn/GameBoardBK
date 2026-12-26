@@ -1,0 +1,8 @@
+{
+  "id": "jalur-nusantara",
+  "name": "Jalur Nusantara",
+  "description": "Kumpulkan kartu, rebut jalur antar kota, selesaikan misi rahasia",
+  "players": "2-4",
+  "cover": "img/cover.svg",
+  "status": "ready"
+}
